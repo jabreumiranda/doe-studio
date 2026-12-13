@@ -21,16 +21,14 @@ import venv
 import zipfile
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 WIN = os.name == "nt"
 HAS_PACKAGER = (ROOT / "tools" / "gerar_pacote.py").exists()
 SKIPPED: list[str] = []  # parts of a test that could not run here; the rest of the test did run
 _CLEAN: dict[str, Path] = {}
-
-
-class Skip(Exception):
-    """The whole test could not run in this environment."""
 
 
 class NotApplicable(Exception):
@@ -83,7 +81,7 @@ def _bare_venv(path: Path) -> Path:
 
 def test_launcher_detects_missing_functional_and_incomplete_envs():
     if not WIN:
-        raise Skip("Windows launcher (not on Windows)")
+        pytest.skip("Windows launcher (not on Windows)")
     d = _workdir()
     assert _launcher_state(d) == "ENV_MISSING"
     assert _launcher_state(d, d / "pasta que não existe") == "ENV_MISSING"
@@ -98,7 +96,7 @@ def test_launcher_detects_missing_functional_and_incomplete_envs():
 
 def test_launcher_detects_broken_interpreters():
     if not WIN:
-        raise Skip("Windows launcher (not on Windows)")
+        pytest.skip("Windows launcher (not on Windows)")
     d = _workdir()
     # venv copied from another machine: pyvenv.cfg points to a Python that does not exist here
     v = _bare_venv(d / "copied")
@@ -149,7 +147,7 @@ def test_check_env_reports_version_mismatch():
     if sys.version_info < (3, 12):
         r = _check_env("")
         assert r.returncode == 2, (r.returncode, r.stdout)
-        raise Skip(f"checker behaviour on Python {sys.version.split()[0]} (< 3.12 is rejected, as expected)")
+        pytest.skip(f"checker behaviour on Python {sys.version.split()[0]} (< 3.12 is rejected, as expected)")
     site = _fake_site("doe-fake-pkg", "1.0")
     r = _check_env("doe-fake-pkg==2.0\n", site)
     assert r.returncode == 3 and "doe-fake-pkg: 1.0 (esperado / expected 2.0)" in r.stdout, r.stdout
@@ -163,7 +161,7 @@ def test_check_env_reports_version_mismatch():
 
 def test_check_env_reports_package_that_fails_to_import():
     if sys.version_info < (3, 12):
-        raise Skip(f"checker behaviour on Python {sys.version.split()[0]}")
+        pytest.skip(f"checker behaviour on Python {sys.version.split()[0]}")
     site = _fake_site("openpyxl", "3.1.5", "raise ImportError('pacote corrompido')\n")
     r = _check_env("openpyxl==3.1.5\n", site)
     assert r.returncode == 3 and "openpyxl: falha ao importar" in r.stdout and "corrompido" in r.stdout, r.stdout
@@ -173,7 +171,7 @@ def test_project_environment_is_complete():
     """The project's own environment (.venv on Windows, .venv-mac on macOS) has exactly the pinned versions."""
     vpy = _project_python()
     if vpy is None:
-        raise Skip("no project environment in this folder yet (the launcher creates it on the first run)")
+        pytest.skip("no project environment in this folder yet (the launcher creates it on the first run)")
     r = subprocess.run([str(vpy), str(ROOT / "tools" / "check_env.py")], capture_output=True, text=True,
                        timeout=300, env=_clean_env())
     assert r.returncode == 0 and r.stdout.strip() == "ENV_OK", r.stdout + r.stderr
@@ -266,15 +264,15 @@ def test_package_has_no_venv_and_no_absolute_paths():
 
 def _require_slow_windows():
     if os.environ.get("DOE_SLOW") != "1":
-        raise Skip("slow test, downloads ~150 MB (set DOE_SLOW=1 to run)")
+        pytest.skip("slow test, downloads ~150 MB (set DOE_SLOW=1 to run)")
     if not WIN:
-        raise Skip("needs the Windows launcher (not on Windows)")
+        pytest.skip("needs the Windows launcher (not on Windows)")
 
 
 def _clean_dir() -> Path:
     _require_slow_windows()
     if "dir" not in _CLEAN:
-        raise Skip("needs the clean install of test_clean_install_from_package")
+        pytest.skip("needs the clean install of test_clean_install_from_package")
     return _CLEAN["dir"]
 
 
@@ -371,7 +369,7 @@ if __name__ == "__main__":
             try:
                 fn()
                 status, detail = "ok", ""
-            except Skip as exc:
+            except pytest.skip.Exception as exc:
                 status, detail = "SKIP", f": {exc}"
             except NotApplicable as exc:
                 status, detail = "N/A", f": {exc}"
