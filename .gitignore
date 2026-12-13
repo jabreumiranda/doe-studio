@@ -1,0 +1,47 @@
+# Python
+.venv/
+venv/
+.venv-mac/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local browser profiles used for PDF export
+.edge-pdf-profile*/
+.chrome-pdf-profile*/
+.edge-pdf-profile-analysis/
+.chrome-pdf-profile/
+
+# Streamlit / local runtime
+.streamlit/secrets.toml
+
+# Large local caches / temp
+*.log
+.cache/
+
+# Experimental projects and outputs stay on the user's machine.
+*.xlsx
+*.xls
+*.pdf
+*.doestudio
+report_figs/
