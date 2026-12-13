@@ -21,12 +21,21 @@ def d_optimal(
     blocks: np.ndarray | None = None,
     fixed: np.ndarray | None = None,
     fixed_blocks: np.ndarray | None = None,
+    prefer_unique: bool = True,
 ) -> list[int]:
-    """Selects n rows of the candidate model matrix F maximizing det(X'X) (repeats allowed).
+    """Selects n rows of the candidate model matrix F maximizing det(X'X).
 
     blocks: block number (0, 1, ...) of each new run, sorted; the model then includes effect-coded block
     columns and the exchange keeps every run in its block. fixed / fixed_blocks: model rows (and blocks) of
     runs already in the design (augmentation). Returns the chosen candidate indices in run order.
+
+    Candidates may be repeated. The unrestricted Fedorov exchange is the primary search. When its best
+    design repeats a candidate and prefer_unique is set, that result is compared with repeat-free designs
+    already reached by those starts and with a second exchange restricted to distinct candidates (each start
+    is drawn without replacement; a run may keep its own candidate but cannot take one already chosen by
+    another run; block assignments stay as given). A repeat-free design is accepted only when its
+    log-determinant is greater than or equal to the unrestricted best, within 1e-8. prefer_unique=False
+    skips the comparison and returns the unrestricted design.
     """
     F = np.asarray(F, float)
     N, p = F.shape
@@ -50,6 +59,7 @@ def d_optimal(
     ridge = 1e-7 * max(1.0, float(np.mean(np.sum(F ** 2, axis=1))))
     eye = np.eye(P)
     best_idx, best_ld = None, -np.inf
+    unique_idx, unique_ld = None, -np.inf
 
     def info(idx):
         X = np.array([G[b][j] for j, b in zip(idx, blocks)])
@@ -59,40 +69,54 @@ def d_optimal(
         Minv = np.linalg.inv(info(idx) + ridge * eye)
         return Minv, [np.einsum("ij,jk,ik->i", Gb, Minv, Gb) for Gb in G]
 
-    for _ in range(n_starts):
-        idx = rng.choice(N, size=n, replace=n > N)
-        Minv, d_c = refresh(idx)
-        for _ in range(max_pass):
-            improved = False
-            for i in range(n):
-                b = blocks[i]
-                Gb = G[b]
-                xi = Gb[idx[i]]
-                v = Minv @ xi
-                d_i = float(xi @ v)
-                d_ic = Gb @ v
-                delta = d_c[b] - d_i - (d_i * d_c[b] - d_ic ** 2)
-                j = int(np.argmax(delta))
-                if delta[j] <= 1e-7 * max(1.0, d_i) or j == idx[i]:
-                    continue
-                improved = True
-                denom = 1.0 - d_i
-                idx[i] = j
-                if denom < 1e-9:
-                    Minv, d_c = refresh(idx)
-                    continue
-                Minv = Minv + np.outer(v, v) / denom
-                d_c = [d + (Gx @ v) ** 2 / denom for d, Gx in zip(d_c, G)]
-                u = Minv @ Gb[j]
-                den2 = 1.0 + float(Gb[j] @ u)
-                Minv = Minv - np.outer(u, u) / den2
-                d_c = [d - (Gx @ u) ** 2 / den2 for d, Gx in zip(d_c, G)]
+    def search(enforce_unique: bool) -> None:
+        nonlocal best_idx, best_ld, unique_idx, unique_ld
+        for _ in range(n_starts):
+            idx = rng.choice(N, size=n, replace=False if enforce_unique else n > N)
             Minv, d_c = refresh(idx)
-            if not improved:
-                break
-        sign, ld = np.linalg.slogdet(info(idx))
-        if sign > 0 and ld > best_ld + 1e-9:
-            best_idx, best_ld = idx.copy(), ld
+            for _ in range(max_pass):
+                improved = False
+                for i in range(n):
+                    b = blocks[i]
+                    Gb = G[b]
+                    xi = Gb[idx[i]]
+                    v = Minv @ xi
+                    d_i = float(xi @ v)
+                    d_ic = Gb @ v
+                    delta = d_c[b] - d_i - (d_i * d_c[b] - d_ic ** 2)
+                    if enforce_unique:
+                        taken = np.bincount(idx, minlength=N)
+                        taken[idx[i]] -= 1
+                        delta[taken > 0] = -np.inf
+                    j = int(np.argmax(delta))
+                    if delta[j] <= 1e-7 * max(1.0, d_i) or j == idx[i]:
+                        continue
+                    improved = True
+                    denom = 1.0 - d_i
+                    idx[i] = j
+                    if denom < 1e-9:
+                        Minv, d_c = refresh(idx)
+                        continue
+                    Minv = Minv + np.outer(v, v) / denom
+                    d_c = [d + (Gx @ v) ** 2 / denom for d, Gx in zip(d_c, G)]
+                    u = Minv @ Gb[j]
+                    den2 = 1.0 + float(Gb[j] @ u)
+                    Minv = Minv - np.outer(u, u) / den2
+                    d_c = [d - (Gx @ u) ** 2 / den2 for d, Gx in zip(d_c, G)]
+                Minv, d_c = refresh(idx)
+                if not improved:
+                    break
+            sign, ld = np.linalg.slogdet(info(idx))
+            if not enforce_unique and sign > 0 and ld > best_ld + 1e-9:
+                best_idx, best_ld = idx.copy(), ld
+            if prefer_unique and sign > 0 and len(np.unique(idx)) == n and ld > unique_ld + 1e-9:
+                unique_idx, unique_ld = idx.copy(), ld
+
+    search(False)
+    if prefer_unique and best_idx is not None and n <= N and len(np.unique(best_idx)) < n:
+        search(True)
+        if unique_idx is not None and unique_ld >= best_ld - 1e-8:
+            best_idx, best_ld = unique_idx, unique_ld
     if best_idx is None:
         raise ValueError(T("Não foi possível obter um planejamento não singular. Aumente o número de corridas "
                            "ou relaxe as restrições.",
