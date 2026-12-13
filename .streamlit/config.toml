@@ -1,0 +1,77 @@
+# DoE Studio — Scientific Professional theme (Streamlit 1.66+ native tokens).
+# Visual identity only; does not change statistical defaults or Plotly DEFAULT_STYLE.
+#
+# Tokens (concept → value):
+#   color.primary / accent     → primaryColor, linkColor, blueColor   #0B4F8A
+#   color.bg.page              → backgroundColor                      #F8F9FB
+#   color.bg.subtle            → secondaryBackgroundColor             #EEF1F5
+#   color.bg.sidebar           → [theme.sidebar] backgroundColor      #E8ECF1
+#   color.text                 → textColor                            #1A2332
+#   color.border               → borderColor                          #C9D1D9
+#   color.success / warn / err → greenColor / orangeColor / redColor
+#   space.page / sidebar       → paddingTop / paddingBottom
+#   type.base / headings       → baseFontSize / headingFont*
+
+[theme]
+base = "light"
+primaryColor = "#0B4F8A"
+backgroundColor = "#F8F9FB"
+secondaryBackgroundColor = "#EEF1F5"
+textColor = "#1A2332"
+linkColor = "#0B4F8A"
+codeBackgroundColor = "#EEF1F5"
+borderColor = "#C9D1D9"
+font = "sans-serif"
+codeFont = "monospace"
+baseFontSize = 15
+baseFontWeight = 400
+headingFontSizes = ["1.7rem", "1.35rem", "1.15rem", "1.05rem", "0.95rem", "0.875rem"]
+headingFontWeights = [600, 600, 600, 600, 500, 500]
+metricValueFontSize = "1.35rem"
+metricValueFontWeight = 600
+baseRadius = "0.35rem"
+buttonRadius = "0.35rem"
+showWidgetBorder = true
+showSidebarBorder = true
+paddingTop = "1rem"
+paddingBottom = "1.5rem"
+dataframeBorderColor = "#C9D1D9"
+dataframeHeaderBackgroundColor = "#E8ECF1"
+dataframeHeaderTextColor = "#1A2332"
+# Semantic status colors (alerts / badges) — keep conventional meanings
+redColor = "#CF222E"
+orangeColor = "#BF8700"
+yellowColor = "#DBAB09"
+greenColor = "#1A7F37"
+blueColor = "#0B4F8A"
+violetColor = "#5B4B8A"
+grayColor = "#57606A"
+
+[theme.sidebar]
+backgroundColor = "#E8ECF1"
+secondaryBackgroundColor = "#DEE3EA"
+textColor = "#1A2332"
+primaryColor = "#0B4F8A"
+linkColor = "#0B4F8A"
+borderColor = "#C9D1D9"
+codeBackgroundColor = "#DEE3EA"
+showWidgetBorder = true
+paddingTop = "0.75rem"
+paddingBottom = "1rem"
+
+[browser]
+gatherUsageStats = false
+
+# Keep disconnected browser tabs' session_state long enough for coffee breaks /
+# laptop sleep. Default Streamlit TTL is 120s and feels like the app "refreshed"
+# and wiped unsaved work. Recovery autosave still covers hard kills.
+[server]
+disconnectedSessionTTL = 28800
+websocketPingInterval = 30
+# Avoid extra full reloads when files in the project folder change (autosave/recovery
+# live under AppData; this still helps if Excel/.doestudio copies sit beside app.py).
+fileWatcherType = "auto"
+
+[runner]
+# Faster script reruns when a command *does* trigger one (less long grey overlay).
+fastReruns = true

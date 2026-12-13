@@ -1,0 +1,8 @@
+# Only for the reference tests in tests/ (statsmodels is not needed to run the app).
+# pip install -r requirements-dev.txt -c constraints.txt
+-r requirements.txt
+statsmodels==0.15.0
+patsy==1.0.3
+formulaic==1.2.2
+interface_meta==2.0.1
+wrapt==2.5.1
