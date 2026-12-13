@@ -1167,12 +1167,15 @@ def ofat_acceptance_interval(
         )
     ref_c = float(ref[factor_index])
     # Always include the nominal coded level so the OFAT window is anchored at the method.
+    # np.unique can lengthen the grid (reference off the linspace nodes) or shorten it
+    # (lo == hi collapses every node to one value). Walk the grid that was actually built.
     grid = np.unique(np.sort(np.concatenate([np.linspace(lo, hi, n), [ref_c]])))
-    X = np.tile(np.asarray(ref, float), (len(grid), 1))
+    n_grid = len(grid)
+    X = np.tile(np.asarray(ref, float), (n_grid, 1))
     X[:, factor_index] = grid
     dXc = design_Xc if design_Xc is not None else X[:1]
     res = evaluate_design_space(fits, criteria, X, dXc, factors, mode=mode, level=level,
-                                design_kind=design_kind, n_levels_used=len(grid))
+                                design_kind=design_kind, n_levels_used=n_grid)
     ok = _ofat_ok_mask(res, mode=mode, strict=strict)
     # Contiguous interval containing the reference (or nearest acceptable point).
     ref_i = int(np.argmin(np.abs(grid - ref_c)))
@@ -1197,7 +1200,7 @@ def ofat_acceptance_interval(
     while left > 0 and ok[left - 1]:
         left -= 1
     right = ref_i
-    while right < n - 1 and ok[right + 1]:
+    while right < n_grid - 1 and ok[right + 1]:
         right += 1
 
     def _limiting(i: int) -> str | None:
@@ -1211,7 +1214,7 @@ def ofat_acceptance_interval(
         return None
 
     lim_lo = _limiting(left - 1) if left > 0 else None
-    lim_hi = _limiting(right + 1) if right < n - 1 else None
+    lim_hi = _limiting(right + 1) if right < n_grid - 1 else None
     note = (
         T("Intervalo OFAT definitivo (modelos reliable + suporte experimental). Um fator por vez; "
           "o produto dos intervalos não é uma região garantida.",
@@ -1279,6 +1282,14 @@ def confirmation_predictions(
     level: float = 0.95,
     mode: str = MEAN_MODE,
 ) -> pd.DataFrame:
+    """Predicted confirmation table for candidate conditions.
+
+    Mean mode judges the point prediction for reliable and marginal models.
+    Conservative mode uses the same definitive gate as ``evaluate_design_space``:
+    a pass requires reliability ``reliable`` and an eligible prediction interval
+    (``assess_prediction_interval_eligibility``). A finite numerical interval from
+    a marginal model is reported for exploration and is not a definitive pass.
+    """
     Xc = np.atleast_2d(np.asarray(Xc, float))
     real = coded_to_frame(Xc, factors)
     rows = []
@@ -1296,6 +1307,7 @@ def confirmation_predictions(
                              "Confiabilidade": UNRELIABLE})
                 continue
             rel, _ = assess_fit_reliability(fit)
+            intervals_ok, _ = assess_prediction_interval_eligibility(fit, rel)
             tab = fit.prediction_table(Xc[i:i + 1], level=level).iloc[0]
             y = float(tab["Previsto"])
             pi_a = tab.get(f"IP {level:.0%} inf", np.nan)
@@ -1303,9 +1315,15 @@ def confirmation_predictions(
             if rel == UNRELIABLE:
                 ok = False
                 status = T("Não confiável", "Unreliable")
-            elif mode == CONSERVATIVE_MODE and np.isfinite(pi_a) and np.isfinite(pi_b):
-                ok = bool(evaluate_interval(np.array([pi_a]), np.array([pi_b]), c)[0])
-                status = T("OK", "OK")
+            elif mode == CONSERVATIVE_MODE:
+                # Same gate as definitive design-space evaluation: PI eligibility, not
+                # merely a finite numerical interval.
+                if intervals_ok and np.isfinite(pi_a) and np.isfinite(pi_b):
+                    ok = bool(evaluate_interval(np.array([pi_a]), np.array([pi_b]), c)[0])
+                    status = T("OK", "OK")
+                else:
+                    ok = False
+                    status = T("Exploratório", "Exploratory")
             else:
                 ok = evaluate_value(y, c)
                 status = T("OK", "OK") if rel in (RELIABLE, MARGINAL) else T("Não confiável", "Unreliable")

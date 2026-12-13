@@ -295,6 +295,54 @@ def test_ofat_boundary_interval_known_plane():
     assert "um fator por vez" in b.note.lower() or "one factor at a time" in b.note.lower()
 
 
+def test_ofat_ordinary_interval_matches_acceptance_boundary():
+    """Reference already on the linspace: the contiguous window is unchanged."""
+    factors, df, Xc, fit, info = _fit_quadratic_plane()
+    criteria = [rob.AcceptanceCriterion("Y", "min", low=10.0, active=True)]
+    ref = np.array([0.5, 0.0])
+    nodes = np.linspace(-1.0, 1.0, 41)
+    assert np.any(np.isclose(nodes, 0.5))
+    b = rob.ofat_acceptance_interval(
+        {"Y": fit}, criteria, ref, factors, 0, lo=-1.0, hi=1.0, n=41, design_Xc=Xc)
+    # Y = 10 + 2A at B = 0, so A >= 0. Step 0.05 includes both endpoints.
+    assert np.isclose(b.low_coded, 0.0)
+    assert np.isclose(b.high_coded, 1.0)
+    assert b.limiting_at_high is None
+
+
+def test_ofat_reference_off_grid_uses_full_grid():
+    """Inserting the reference must not stop the walk at the requested count n."""
+    factors, df, Xc, fit, info = _fit_quadratic_plane()
+    criteria = [rob.AcceptanceCriterion("Y", "min", low=10.0, active=True)]
+    nodes = np.linspace(-1.0, 1.0, 4)  # -1, -1/3, 1/3, 1
+    ref_a = 0.1
+    assert not np.any(np.isclose(nodes, ref_a))
+    ref = np.array([ref_a, 0.0])
+    b = rob.ofat_acceptance_interval(
+        {"Y": fit}, criteria, ref, factors, 0, lo=-1.0, hi=1.0, n=4, design_Xc=Xc)
+    # Acceptable for A >= 0. The anchor is the inserted 0.1; +1 is past index n-1.
+    assert np.isclose(b.low_coded, ref_a)
+    assert np.isclose(b.high_coded, 1.0)
+
+
+def test_ofat_zero_width_interval():
+    """lo == hi collapses the linspace under np.unique; the walk must stay in range."""
+    factors, df, Xc, fit, info = _fit_quadratic_plane()
+    criteria = [rob.AcceptanceCriterion("Y", "min", low=10.0, active=True)]
+    ref = np.array([0.25, 0.0])
+    b = rob.ofat_acceptance_interval(
+        {"Y": fit}, criteria, ref, factors, 0, lo=0.25, hi=0.25, n=21, design_Xc=Xc)
+    assert np.isclose(b.low_coded, 0.25)
+    assert np.isclose(b.high_coded, 0.25)
+
+    # Reference is not the collapsed node, so the built grid has length 2, not n.
+    ref_off = np.array([0.5, 0.0])
+    b_off = rob.ofat_acceptance_interval(
+        {"Y": fit}, criteria, ref_off, factors, 0, lo=0.0, hi=0.0, n=11, design_Xc=Xc)
+    assert np.isclose(b_off.low_coded, 0.0)
+    assert np.isclose(b_off.high_coded, 0.5)
+
+
 def test_confirmation_and_observed_comparison():
     factors, df, Xc, fit, info = _fit_quadratic_plane()
     criteria = [rob.AcceptanceCriterion("Y", "min", low=9.0, active=True)]
@@ -304,6 +352,49 @@ def test_confirmation_and_observed_comparison():
     cmp = rob.compare_observed(pred, {(1, "Y"): 10.2})
     assert abs(float(cmp.iloc[0]["Observado"]) - 10.2) < 1e-12
     assert np.isfinite(cmp.iloc[0]["Erro"])
+
+
+def test_marginal_model_not_definitive_pass_in_conservative_confirmation():
+    """A finite PI from a marginal model is exploratory, not a conservative pass."""
+    factors = [ds.Factor("A", 0, 10), ds.Factor("B", 0, 10)]
+    df, _ = ds.build_design("fullgen", factors, ["Y"], levels=[3, 3])
+    Xc = np.vstack([an.coded_data(df, factors)] * 12)
+    rng = np.random.default_rng(2)
+    mu = 10 + 3 * Xc[:, 0]
+    y = mu + rng.normal(0, 0.05 + 0.8 * (Xc[:, 0] + 1), len(Xc))
+    fit = an.fit_model(Xc, y, candidate_terms(factors, "linear"), factors, "Y")
+    rel, _ = rob.assess_fit_reliability(fit)
+    assert rel == rob.MARGINAL
+    ip_ok, _ = rob.assess_prediction_interval_eligibility(fit, rel)
+    assert not ip_ok
+
+    x = np.array([[0.0, 0.0]])
+    tab = fit.prediction_table(x, level=0.95).iloc[0]
+    pi_lo = float(tab["IP 95% inf"])
+    pi_hi = float(tab["IP 95% sup"])
+    assert np.isfinite(pi_lo) and np.isfinite(pi_hi)
+    # Limits contain the numerical interval, so a finite-PI check would pass.
+    criteria = [rob.AcceptanceCriterion("Y", "range", low=pi_lo - 1.0, high=pi_hi + 1.0, active=True)]
+    assert bool(rob.evaluate_interval(np.array([pi_lo]), np.array([pi_hi]), criteria[0])[0])
+
+    cons = rob.confirmation_predictions(
+        {"Y": fit}, criteria, x, factors, mode=rob.CONSERVATIVE_MODE)
+    row = cons.iloc[0]
+    assert row["Confiabilidade"] == rob.MARGINAL
+    assert np.isfinite(row["Previsto"])
+    assert np.isfinite(row["IP 95% inf"]) and np.isfinite(row["IP 95% sup"])
+    assert not bool(row["Passa previsto"])
+    assert row["Status modelo"] != "OK"
+
+    space = rob.evaluate_design_space(
+        {"Y": fit}, criteria, x, Xc, factors, mode=rob.CONSERVATIVE_MODE)
+    assert not space.evaluable
+    assert not bool(space.overall[0])
+    assert space.status["Y"][0] == rob.STATUS_NOT_EVALUABLE
+
+    mean = rob.confirmation_predictions({"Y": fit}, criteria, x, factors, mode=rob.MEAN_MODE)
+    assert np.isfinite(mean.iloc[0]["Previsto"])
+    assert bool(mean.iloc[0]["Passa previsto"])
 
 
 def test_optimization_behavior_unchanged_smoke():
