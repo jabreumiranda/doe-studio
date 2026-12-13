@@ -102,7 +102,7 @@ def augment(
         nb_old = int(old.max()) + 1 if len(old) else 1
         new_id = nb_old if new_block else nb_old - 1
         new = optimal.d_optimal(F, int(n_new), seed=seed, blocks=np.full(int(n_new), new_id),
-                                fixed=F0, fixed_blocks=old)
+                                fixed=F0, fixed_blocks=old, prefer_unique=False)
         X = C[new]
         types = ["Aumento D-ótimo"] * len(X)
         p = F.shape[1]

@@ -3,6 +3,7 @@ Experiments with Mixtures).
 
 Run with:  .venv\\Scripts\\python.exe tests\\test_core.py
 """
+import itertools
 import sys
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from doe import designs as ds  # noqa: E402
 from doe import mixture as mx  # noqa: E402
 from doe import optimal as od  # noqa: E402
 from doe import optimize as opt  # noqa: E402
-from doe.model import ModelPlan, block_matrix, candidate_terms, model_matrix, term_label  # noqa: E402
+from doe.model import ModelPlan, block_matrix, candidate_terms, effect_coding, model_matrix, term_label  # noqa: E402
 
 
 def test_design_sizes():
@@ -321,6 +322,15 @@ def test_mixture_process_reduced_dopt_with_blocks():
     assert fit.anova.loc[0, "Fonte"] == "Blocos"
 
 
+def _blocked_logdet(F, idx, blocks) -> float:
+    nb = int(np.max(blocks)) + 1
+    E = effect_coding(np.arange(nb), nb)
+    X = np.array([np.concatenate([F[j], E[int(b)]]) for j, b in zip(idx, blocks)])
+    sign, ld = np.linalg.slogdet(X.T @ X)
+    assert sign > 0
+    return float(ld)
+
+
 def test_blocked_d_optimal_is_orthogonal():
     f = [ds.Factor(n, -1, 1) for n in "ABC"]
     C = ds.two_level_full(3)
@@ -330,6 +340,54 @@ def test_blocked_d_optimal_is_orthogonal():
     X = np.column_stack([F[idx], np.where(blocks == 0, -1.0, 1.0)])
     assert np.isclose(np.linalg.det(X.T @ X), 8.0 ** 5)
     assert len(set(idx)) == 8  # the full factorial, split by the ABC interaction
+
+
+def test_three_block_d_optimal_prefers_distinct_points():
+    f = [ds.Factor(n, -1, 1) for n in "ABC"]
+    C = ds.two_level_full(3)
+    F, _, _ = model_matrix(C, candidate_terms(f, "linear"), f)
+    blocks = od.even_blocks(8, 3)
+    raw = od.d_optimal(F, 8, seed=5, blocks=blocks, prefer_unique=False)
+    pref = od.d_optimal(F, 8, seed=5, blocks=blocks, prefer_unique=True)
+    assert len(set(raw)) < 8
+    assert len(set(pref)) == 8
+    raw_ld, pref_ld = _blocked_logdet(F, raw, blocks), _blocked_logdet(F, pref, blocks)
+    assert pref_ld >= raw_ld - 1e-8
+    assert abs(pref_ld - raw_ld) <= 1e-8
+
+
+def test_prefer_unique_false_keeps_unrestricted_design():
+    f = [ds.Factor(n, -1, 1) for n in "ABC"]
+    C = ds.two_level_full(3)
+    F, _, _ = model_matrix(C, candidate_terms(f, "linear"), f)
+    blocks = od.even_blocks(8, 2)
+    raw = od.d_optimal(F, 8, seed=0, blocks=blocks, prefer_unique=False)
+    assert raw == [0, 3, 5, 6, 0, 3, 5, 6]
+    assert len(set(raw)) < 8
+    X = np.column_stack([F[raw], np.where(blocks == 0, -1.0, 1.0)])
+    assert np.isclose(np.linalg.det(X.T @ X), 8.0 ** 5)
+    pref = od.d_optimal(F, 8, seed=0, blocks=blocks, prefer_unique=True)
+    assert len(set(pref)) == 8
+    Xp = np.column_stack([F[pref], np.where(blocks == 0, -1.0, 1.0)])
+    assert np.isclose(np.linalg.det(Xp.T @ Xp), 8.0 ** 5)
+
+
+def test_prefer_unique_rejects_lower_determinant():
+    f = [ds.Factor("X", -1, 1)]
+    C = np.linspace(-1.0, 1.0, 9)[:, None]
+    F, _, _ = model_matrix(C, candidate_terms(f, "quadratic"), f)
+    raw = od.d_optimal(F, 6, seed=0, prefer_unique=False)
+    chosen = od.d_optimal(F, 6, seed=0, prefer_unique=True)
+    assert chosen == raw
+    assert len(set(chosen)) < len(chosen)
+
+    def ld(idx) -> float:
+        sign, val = np.linalg.slogdet(F[list(idx)].T @ F[list(idx)])
+        assert sign > 0
+        return float(val)
+
+    best_unique = max(ld(comb) for comb in itertools.combinations(range(len(F)), 6))
+    assert ld(chosen) > best_unique + 1e-8
 
 
 def test_augment_factorial_to_quadratic():
