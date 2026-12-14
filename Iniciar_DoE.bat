@@ -1,7 +1,7 @@
 @echo off
-rem DoE Studio - inicializador Windows / Windows launcher.
-rem Diagnostico / diagnostics: set DOE_CHECK_ONLY=1 (so informa o estado do ambiente) ou DOE_DRY_RUN=1 (prepara
-rem o ambiente sem abrir o app). DOE_VENV troca a pasta do ambiente (padrao .venv).
+rem DoE Studio — Windows launcher.
+rem Diagnostics: set DOE_CHECK_ONLY=1 (report the environment only) or DOE_DRY_RUN=1 (prepare
+rem the environment without opening the app). DOE_VENV changes the environment folder (default .venv).
 setlocal
 cd /d "%~dp0"
 if not defined DOE_VENV set "DOE_VENV=.venv"
@@ -21,14 +21,13 @@ if "%RECREATED%"=="1" goto fail
 set "RECREATED=1"
 call :find_python
 if not defined SYSPY goto nopython
-echo Preparando o ambiente do DoE Studio, aguarde alguns minutos...
 echo Setting up the DoE Studio environment, please wait a few minutes...
 if exist "%DOE_VENV%" rmdir /s /q "%DOE_VENV%"
 %SYSPY% -m venv "%DOE_VENV%"
 if errorlevel 1 goto fail
 
 :install
-echo Instalando dependencias / installing dependencies...
+echo Installing dependencies...
 "%VPY%" -m pip install --disable-pip-version-check -r requirements.txt -c constraints.txt
 call :check
 if "%STATUS%"=="OK" goto run
@@ -73,13 +72,12 @@ python -c "import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)" >nul 2
 exit /b 0
 
 :nopython
-echo Python 3.12 ou mais recente nao encontrado / Python 3.12 or newer not found.
-echo Instale em / Install from: https://www.python.org/downloads/windows/  (marque "Add python.exe to PATH")
+echo Python 3.12 or newer not found.
+echo Install from: https://www.python.org/downloads/windows/  (tick "Add python.exe to PATH")
 pause
 exit /b 1
 
 :fail
-echo Falha ao preparar o ambiente. Verifique a internet e tente de novo; se persistir, apague a pasta %DOE_VENV%.
 echo Could not set up the environment. Check the internet connection and try again; if it persists, delete the
 echo %DOE_VENV% folder.
 pause

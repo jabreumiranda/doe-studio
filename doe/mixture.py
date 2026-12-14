@@ -11,7 +11,7 @@ import numpy as np
 
 from . import optimal
 from .designs import DesignInfo, Factor, assemble_frame, mixture_idx, process_idx
-from .i18n import T, register, tr
+from .i18n import register, tr
 from .model import orders_for
 
 MIXTURE_DESIGNS = {
@@ -91,8 +91,7 @@ def extreme_vertices(lower: np.ndarray, upper: np.ndarray) -> np.ndarray:
 def mixture_candidates(lower: np.ndarray, upper: np.ndarray) -> tuple[np.ndarray, list[str]]:
     V = extreme_vertices(lower, upper)
     if len(V) == 0:
-        raise ValueError(T("Os limites dos componentes não permitem nenhuma mistura.",
-                           "The component limits do not allow any blend."))
+        raise ValueError(("The component limits do not allow any blend."))
     q = len(upper)
     c = V.mean(axis=0)
 
@@ -148,8 +147,7 @@ def candidates_for(factors: list[Factor], constraints: list[str] | None = None,
         C, types = Z, list(ztypes)
     ok = optimal.constraint_mask(C, factors, constraints)
     if not ok.any():
-        raise ValueError(T("Nenhum ponto satisfaz as restrições dentro dos limites dos fatores.",
-                           "No point satisfies the constraints inside the factor limits."))
+        raise ValueError(("No point satisfies the constraints inside the factor limits."))
     return C[ok], [t for t, o in zip(types, ok) if o]
 
 
@@ -179,19 +177,17 @@ def build_mixture_design(
     q = len(mf)
     notes: list[str] = []
     if any(f.low > 0 for f in mf):
-        notes.append(T("Os mínimos dos componentes são respeitados usando pseudo-componentes.",
-                       "The component minimums are respected by using pseudo-components."))
+        notes.append(("The component minimums are respected by using pseudo-components."))
     blocks = None
     if kind in ("lattice", "centroid"):
         if is_constrained(mf):
-            raise ValueError(T("Algum máximo restringe a região da mistura: use o planejamento D-ótimo.",
-                               "An upper bound constrains the mixture region: use the D-optimal design."))
+            raise ValueError(("An upper bound constrains the mixture region: use the D-optimal design."))
         if kind == "lattice":
             Z = simplex_lattice(q, degree)
             name = f"Simplex-lattice {{{q}, {degree}}}"
         else:
             Z = simplex_centroid(q)
-            name = T(f"Simplex-centroide com {q} componentes", f"Simplex-centroid with {q} components")
+            name = (f"Simplex-centroid with {q} components")
         types = [point_type(z) for z in Z]
         if augment:
             extra = [axial_points(q)]
@@ -201,16 +197,13 @@ def build_mixture_design(
                 extra_types.append("Centroide global")
             Z = np.vstack([Z] + extra)
             types += extra_types
-            name += T(" aumentado", " augmented")
+            name += (" augmented")
         if proc:
             P = process_grid([factors[i] for i in proc], process_levels)
             X = cross(Z, P, factors)
             types = [t for t in types for _ in range(len(P))]
-            name += T(f" × fatorial do processo ({len(P)} combinações)",
-                      f" × process factorial ({len(P)} combinations)")
-            notes.append(T(f"Cada mistura é testada em todas as {len(P)} combinações dos fatores de processo "
-                           "(planejamento cruzado).",
-                           f"Each blend is run at all {len(P)} combinations of the process factors "
+            name += (f" × process factorial ({len(P)} combinations)")
+            notes.append((f"Each blend is run at all {len(P)} combinations of the process factors "
                            "(crossed design)."))
         else:
             X = Z
@@ -220,17 +213,16 @@ def build_mixture_design(
                                                       n_blocks=n_blocks, seed=seed, model_types=ctypes)
         X = C[idx]
         label = tr(orders_for(factors)[order])
-        name = T("D-ótimo para modelo ", "D-optimal for the model ") + label[0].lower() + label[1:]
+        name = ("D-optimal for the model ") + label[0].lower() + label[1:]
         notes += optimal.design_notes(p, idx, types, len(C), constraints, blocks)
     else:
-        raise ValueError(T(f"Tipo de mistura desconhecido: {kind}", f"Unknown mixture design: {kind}"))
+        raise ValueError((f"Unknown mixture design: {kind}"))
 
     if kind != "dopt":
         reps_n = max(1, int(replicates))
         if blocks_by_replicate and reps_n > 1:
             blocks = np.repeat(np.arange(1, reps_n + 1), len(X))
-            notes.append(T(f"Cada réplica forma um bloco ({reps_n} blocos).",
-                           f"Each replicate is a block ({reps_n} blocks)."))
+            notes.append((f"Each replicate is a block ({reps_n} blocks)."))
         X = np.vstack([X] * reps_n)
         types = types * reps_n
     df = assemble_frame(X, types, factors, responses, blocks, randomize, seed)

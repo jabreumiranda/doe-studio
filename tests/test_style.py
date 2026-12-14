@@ -59,15 +59,16 @@ def _all_figures():
     }
 
 
-def test_figures_in_both_languages():
-    titles = {}
-    for lang in ("pt", "en"):
-        set_lang(lang)
-        sty.set_style({})
-        titles[lang] = {k: sty.apply_global(f).layout.title.text for k, f in _all_figures().items()}
+def test_figures_are_english():
     set_lang("pt")
-    assert titles["pt"]["pareto"] != titles["en"]["pareto"]
-    assert "Pareto" in titles["en"]["pareto"]
+    sty.set_style({})
+    ignored = {k: sty.apply_global(f).layout.title.text for k, f in _all_figures().items()}
+    set_lang("en")
+    sty.set_style({})
+    titles = {k: sty.apply_global(f).layout.title.text for k, f in _all_figures().items()}
+    assert titles == ignored
+    assert "Pareto" in titles["pareto"]
+    assert "Pareto" in titles["pareto"] and "efeitos" not in titles["pareto"].lower()
 
 
 def test_global_style_and_overrides():
@@ -158,7 +159,7 @@ def test_translation_round_trip():
     assert "Fonte" in back.columns and "Modelo" in set(back["Fonte"])
     assert tr("Ordem Padrão") == "Std Order"
     set_lang("pt")
-    assert tr("Ordem Padrão") == "Ordem Padrão"
+    assert tr("Ordem Padrão") == "Std Order"
 
 
 def test_surface_contour_change_with_response():

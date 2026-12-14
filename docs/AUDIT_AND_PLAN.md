@@ -1,5 +1,7 @@
 # Audit notes and next steps
 
+This file is a maintainer record. It is not part of the distributed documentation and it is not a validation claim.
+
 Date of this separation: 13 December 2026. Source inspected: `jabreumiranda/doe-cursor`, branch `main`, commit `747ea2f` (20 November 2026), plus the single earlier commit `9a8769d`. One branch. One release tag, `v2026-11-20`, which is a portable zip of that backup. No pull requests.
 
 The original repository was not modified.

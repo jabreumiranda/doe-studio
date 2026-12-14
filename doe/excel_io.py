@@ -1,4 +1,8 @@
-"""Excel/CSV export and import of designs and data (sheets and headers in Portuguese or English)."""
+"""Excel/CSV export and import of designs and data.
+
+Exports use English sheet names and headers. Imports accept those English headers
+and the original stored keys.
+"""
 from __future__ import annotations
 
 import io

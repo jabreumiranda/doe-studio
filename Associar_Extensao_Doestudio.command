@@ -45,14 +45,10 @@ if [ -x /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServi
 fi
 
 echo
-echo "Criado: $APP"
 echo "Created: $APP"
 echo
-echo "No Finder: clique com o botao direito em um .doestudio → Obter Informacoes"
-echo "→ Abrir com → DoE Studio Project → Alterar tudo…"
-echo
-echo "In Finder: right-click a .doestudio → Get Info → Open with"
+echo "In Finder: right-click a .doestudio file → Get Info → Open with"
 echo "→ DoE Studio Project → Change All…"
 echo
-read -r -p "Pressione Enter para sair / Press Enter to exit..."
+read -r -p "Press Enter to exit..."
 exit 0

@@ -8,7 +8,7 @@ from scipy import stats
 
 from .analysis import _col_name
 from .designs import Factor, is_mixture, mixture_idx
-from .i18n import T, register
+from .i18n import register
 from .mixture import extreme_vertices, pseudo_upper
 from .model import block_matrix, candidate_terms, model_matrix, uses_intercept
 
@@ -125,9 +125,7 @@ def evaluate_design(Xc: np.ndarray, factors: list[Factor], order: str, blocks=No
     F = np.column_stack([X, B]) if B.size else X
     n, p = F.shape
     if np.linalg.matrix_rank(F) < p:
-        raise ValueError(T("Este planejamento não consegue estimar todos os termos do modelo escolhido "
-                           "(escolha um modelo menor).",
-                           "This design cannot estimate every term of the chosen model (choose a smaller model)."))
+        raise ValueError(("This design cannot estimate every term of the chosen model (choose a smaller model)."))
     M = np.linalg.inv(F.T @ F)
     df_res = n - p
     keys = [tuple(np.round(r, 6)) + (() if blocks is None else (str(b),)) for r, b in

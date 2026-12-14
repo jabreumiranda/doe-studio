@@ -10,7 +10,6 @@ from __future__ import annotations
 import importlib.metadata as md
 from pathlib import Path
 
-from .i18n import T
 from .version import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -533,7 +532,7 @@ def technical_review_items() -> list[str]:
 
 
 def about_markdown() -> str:
-    """Full About text in the current UI language."""
+    """Full About text in English."""
     rt = package_versions(RUNTIME_PACKAGES)
     dev = package_versions(DEV_PACKAGES)
     gaps = citation_gaps()
@@ -549,15 +548,12 @@ def about_markdown() -> str:
             val = "; ".join(m.get("validation") or []) or "—"
             flag = ""
             if m["citation_needed"]:
-                flag = T(" — **citação incompleta / revisão técnica**",
-                         " — **incomplete citation / technical review**")
+                flag = (" — **incomplete citation / technical review**")
             elif m.get("status") == "technical_review":
-                flag = T(" — **revisão técnica** (fonte citada; correspondência fórmula↔código ainda limitada)",
-                         " — **technical review** (source cited; formula↔code match still limited)")
+                flag = (" — **technical review** (source cited; formula↔code match still limited)")
             lines.append(
                 f"- **{m['id']}**{flag}: {mods}\n"
-                + T(f"  Referências: {refs}. Validação: {val}.",
-                    f"  References: {refs}. Validation: {val}.")
+                + (f"  References: {refs}. Validation: {val}.")
             )
         return "\n".join(lines)
 
@@ -568,152 +564,22 @@ def about_markdown() -> str:
             kind = ref.get("kind", "")
             lines.append(
                 f"- **{rid}** [{kind}]: {ref['citation']}\n  "
-                + T(f"Métodos: {supports}.", f"Methods: {supports}.")
+                + (f"Methods: {supports}.")
             )
             if ref.get("notes"):
-                lines.append(T(f"  Nota: {ref['notes']}", f"  Note: {ref['notes']}"))
+                lines.append((f"  Note: {ref['notes']}"))
         if gaps:
-            lines.append(T(
-                "\nMétodos com **citação incompleta** (marcados no inventário): "
-                f"{', '.join(gaps)}. Não inventamos DOI, edição ou resultados de validação.",
-                "\nMethods with **incomplete citation** (flagged in the inventory): "
+            lines.append(("\nMethods with **incomplete citation** (flagged in the inventory): "
                 f"{', '.join(gaps)}. No DOI, edition or validation result was invented."))
         if review:
-            lines.append(T(
-                f"\nItens em **revisão técnica** (fonte presente, mas correspondência detalhada pendente): "
-                f"{', '.join(review)}.",
-                f"\nItems under **technical review** (source present, detailed match pending): "
+            lines.append((f"\nItems under **technical review** (source present, detailed match pending): "
                 f"{', '.join(review)}."))
         return "\n".join(lines)
 
     rt_lines = "\n".join(f"- `{n}` {v}" for n, v in rt.items())
     dev_lines = "\n".join(f"- `{n}` {v}" for n, v in dev.items())
 
-    return T(f"""
-# Sobre o DoE Studio
-
-**Versão do aplicativo:** {__version__}
-
-## 1. Sobre o software
-
-O DoE Studio é um aplicativo local (Streamlit) para **planejamento e análise de experimentos**:
-fatoriais, Plackett–Burman, Box–Behnken, composto central (CCD), D-ótimo, misturas (simplex e
-vértices extremos), mistura + processo, blocos, ANOVA, equações, gráficos, diagnóstico de resíduos,
-Box–Cox e otimização por desejabilidade. Os cálculos ficam em `doe/`; a interface em `app.py`.
-
-Esta seção documenta o que o código **realmente faz**, com apontadores a módulos, referências
-verificadas e testes. Relatório interno detalhado: `docs/SCIENTIFIC_AUDIT.md`.
-
-## 2. Métodos de planejamento experimental
-
-{bullet_methods("design")}
-
-## 3. Modelos estatísticos e cálculos
-
-{bullet_methods("model")}
-
-- **Processo:** linear, 2FI, quadrático, fatorial completo (`doe.model.MODEL_ORDERS`).
-- **Mistura:** Scheffé linear / quadrático / cúbico especial / cúbico (`doe.model.MIXTURE_ORDERS`).
-- **Combinado:** cruzado (`*`) ou reduzido (`+`; Kowalski, Cornell & Vining 2000 — correspondência
-  termo a termo em revisão técnica).
-- **Codificação:** numéricos em [−1, +1]; categóricos com contraste de efeitos (soma zero);
-  misturas em pseudo-componentes quando há limites.
-- **Ajuste:** mínimos quadrados via `numpy.linalg.pinv` em `fit_model` (escala transformada).
-- **Previsão:** `predict` = mediana condicional após retransformação monótona; `predict_mean`
-  oferece smearing (Duan 1983) ou fórmula normal.
-
-## 4. Inferência estatística
-
-{bullet_methods("inference")}
-
-ANOVA Type III por termo (GLH), falta de ajuste vs erro puro (quando há réplicas), R² / R²
-ajustado / R² predito (PRESS), precisão adequada, intervalos de confiança e de previsão, e
-método de Lenth (1989) em modelos saturados elegíveis.
-
-## 5. Diagnóstico do modelo
-
-{bullet_methods("diagnostics")}
-
-Resíduos studentizados, alavanca, distância de Cook, VIF (aviso se > 10 — limiar heurístico),
-Box–Cox (grade de λ e IC baseado em SSE), Breusch–Pagan na forma studentizada de Koenker
-(LM = n·R² de e² em X). Shapiro–Wilk dos resíduos studentizados só na interpretação
-(`doe.interpret`), via SciPy.
-
-## 6. Avaliação do planejamento e otimização
-
-{bullet_methods("evaluation")}
-
-{bullet_methods("optimization")}
-
-Poder (convenções `range` / `half`), VIF e curva FDS em `doe.evaluate`. Desejabilidade
-Derringer–Suich (1980) em `doe.optimize` (média geométrica ponderada; a busca numérica é
-heurística e não garante ótimo global contínuo).
-
-## 7. Guia de interpretação automática
-
-{bullet_methods("interpretation")}
-
-Regras executáveis em `doe.interpret.interpret` (α do ajuste; gap R² ajustado − R² predito ≤ 0,2
-e R² predito > 0,5; precisão adequada **> 4**; |resíduo studentizado| > 3; Cook > 1;
-Shapiro–Wilk com p < 0,05). São **heurísticas de software**, não substituto de julgamento
-estatístico. O limiar de precisão adequada igual a 4 gera aviso (não sucesso).
-
-## 8. Referências científicas
-
-{ref_block()}
-
-## 9. Dependências de software
-
-**Tempo de execução** (`requirements.txt`) — motores numéricos e interface, **não** a teoria:
-
-{rt_lines}
-
-Papéis: NumPy/SciPy/pandas — álgebra e estatística numérica; Plotly — gráficos; Streamlit —
-interface; openpyxl — Excel.
-
-**Somente testes de referência** (`requirements-dev.txt`; **não** usados pelo aplicativo em uso
-normal):
-
-{dev_lines}
-
-O statsmodels (com patsy/formulaic) serve para confrontar ANOVA, coeficientes, VIF, Box–Cox etc.
-número a número. Ele **não** é a biblioteca de ajuste do aplicativo.
-
-## 10. Validação e testes
-
-Distinguimos:
-
-1. **Testes automatizados de software** — regressão, interface, portabilidade.
-2. **Confrontos numéricos independentes** — `tests/test_crosscheck.py` e partes de
-   `tests/test_audit.py` / `tests/test_integration.py` vs statsmodels (matriz própria via patsy)
-   e simulação Monte Carlo.
-3. **Exemplos de livro** — `tests/test_core.py` vs valores publicados atribuídos a Montgomery /
-   Cornell nos comentários dos testes (ex.: filtragem 2⁴, CCD rendimento, elongação de fios).
-
-Isso **não** constitui, por si só, validação formal regulatória nem revisão por pares do
-software como produto. Detalhes, lacunas e plano de validação: `docs/SCIENTIFIC_AUDIT.md`.
-
-Suítes: `test_core`, `test_crosscheck`, `test_style`, `test_app`, `test_audit`,
-`test_integration`, `test_about`, `test_project`, `test_portability`. Executor: `tests/run_all.py`.
-
-## 11. Limitações e pressupostos
-
-- Inferência clássica assume, em geral, erros iid, variância constante e (para alguns
-  intervalos) normalidade na escala de ajuste; diagnósticos avisam, mas não corrigem.
-- Em ajuste exato ou resposta constante, t/p/EP/intervalos ficam indefinidos (NaN) com aviso.
-- D-ótimo e otimização por desejabilidade são buscas locais/heurísticas; ótimo global não é
-  garantido (exceto enumeração categórica ≤ 256 combinações).
-- Retransformação direta estima a **mediana**; a média exige smearing ou hipótese normal.
-- Projetos `.doestudio` gravados com outra versão do app ou de bibliotecas numéricas podem
-  diferir na última casa decimal; o arquivo registra versões quando disponíveis.
-- Interpretação automática usa limiares fixos; revise sempre ANOVA, resíduos e contexto.
-- Edição/ano de Montgomery e Cornell **não** estão registrados neste repositório.
-
-## 12. Arquivos de projeto
-
-O formato nativo `.doestudio` (esquema versionado) guarda o estado do experimento. Ver a
-barra lateral (**Novo / Abrir / Salvar / Salvar como**) e a seção correspondente do README.
-""", f"""
+    return (f"""
 # About DoE Studio
 
 **Application version:** {__version__}

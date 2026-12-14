@@ -99,19 +99,17 @@ def main(argv: list[str]) -> int:
         return 2
     if argv[1] == "unregister":
         unregister()
-        print("Associacao .doestudio removida (usuario atual).")
         print(".doestudio association removed (current user).")
         return 0
     cmd = register()
-    print("Associacao .doestudio registrada.")
     print(".doestudio association registered.")
     print()
-    print("Comando / command:")
+    print("Command:")
     print(" ", cmd)
     print()
-    print("Agora tente o duplo clique no arquivo .doestudio.")
-    print("Se ainda abrir no Chrome: botao direito - Abrir com - Escolher outro aplicativo")
-    print("- Sempre usar este aplicativo - procurar Abrir_Doestudio.bat nesta pasta.")
+    print("Try double-clicking the .doestudio file.")
+    print("If it still opens in Chrome: right-click - Open with - Choose another app")
+    print("- Always use this app - browse to Abrir_Doestudio.bat in this folder.")
     print(f"Log: {Path(os.environ.get('TEMP', '.')) / 'doe_studio_open.log'}")
     return 0
 

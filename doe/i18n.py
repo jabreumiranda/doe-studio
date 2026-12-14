@@ -1,29 +1,23 @@
-"""Portuguese / English texts.
+"""English display labels.
 
-Data keys (column names, ANOVA sources, point types...) stay in Portuguese inside the program; `tr` and
-`tr_df` translate them only for display and export. Messages are written inline with `T(pt, en)`.
+Stored data keys (column names, ANOVA sources, point types) keep their original spelling.
+`tr` and `tr_df` translate those keys to English for the interface and for exports.
+The interface language is English only.
 """
 from __future__ import annotations
 
 import re
-import threading
 
 import pandas as pd
 
-LANGS = {"pt": "Português", "en": "English"}
-_local = threading.local()
 
-
-def set_lang(lang: str) -> None:
-    _local.lang = lang if lang in LANGS else "pt"
+def set_lang(lang: str | None = None) -> None:
+    """Accepted for compatibility. The interface does not switch language."""
+    return None
 
 
 def get_lang() -> str:
-    return getattr(_local, "lang", "pt")
-
-
-def T(pt: str, en: str) -> str:
-    return en if get_lang() == "en" else pt
+    return "en"
 
 
 _EN: dict[str, str] = {
@@ -80,8 +74,8 @@ def register(mapping: dict[str, str]) -> None:
 
 
 def tr(label):
-    """Translates a known label (data key / option name) to the current language."""
-    if get_lang() != "en" or not isinstance(label, str):
+    """Translate a stored label to the English text shown to the user."""
+    if not isinstance(label, str):
         return label
     if label in _EN:
         return _EN[label]
@@ -92,7 +86,8 @@ def tr(label):
     return label
 
 
-_VALUE_COLS = ("Fonte", "Significativo?", "Tipo de Ponto", "Estatística", "Termo", "Item", "Objetivo", "Tipo")
+_VALUE_COLS = ("Fonte", "Significativo?", "Tipo de Ponto", "Estatística", "Termo", "Item", "Objetivo", "Tipo",
+               "Transformação")
 
 
 def _is_text(s: pd.Series) -> bool:
@@ -100,9 +95,7 @@ def _is_text(s: pd.Series) -> bool:
 
 
 def tr_df(df: pd.DataFrame) -> pd.DataFrame:
-    """Copy of df with translated column names and translated values in the label columns."""
-    if get_lang() != "en":
-        return df
+    """Copy of df with English column names and English values in the label columns."""
     out = df.copy()
     for c in _VALUE_COLS:
         if c in out.columns and _is_text(out[c]):

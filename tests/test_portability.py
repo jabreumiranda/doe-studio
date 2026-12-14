@@ -266,8 +266,14 @@ def test_package_has_no_venv_and_no_absolute_paths():
     assert not any(".venv" in n or "pyvenv.cfg" in n or "site-packages" in n or n.endswith(".pyc") for n in names)
     for need in ("app.py", "requirements.txt", "constraints.txt", "requirements-dev.txt", "tools/check_env.py",
                  "Iniciar_DoE.bat", "Iniciar_DoE.command", "tests/test_audit.py", "tests/test_core.py",
-                 "README.md", "LICENSE", "CITATION.cff"):
+                 "README.md", "LICENSE", "CITATION.cff", "README Windows.md", "README MacOS.md",
+                 "examples/README.md", "examples/synthetic_factorial.csv"):
         assert f"DoE Studio/{need}" in names, need
+    assert "DoE Studio/docs/AUDIT_AND_PLAN.md" not in names
+    for doc in ("README.md", "README Windows.md", "README MacOS.md", "examples/README.md"):
+        text = z.read(f"DoE Studio/{doc}").decode("utf-8")
+        assert "Idioma / Language" not in text, doc
+        assert "## Português" not in text, doc
     assert not any(n.removeprefix("DoE Studio/") == "tests/_tmp_prefs"
                    or n.removeprefix("DoE Studio/").startswith("tests/_tmp_prefs/") for n in names)
     for dev_only in ("tools/gerar_pacote.py", "Gerar_Pacote.bat"):

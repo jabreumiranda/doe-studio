@@ -10,7 +10,6 @@ from scipy import optimize
 
 from .analysis import FitResult
 from .designs import Factor, coded_to_frame, frame_to_coded, is_mixture, mixture_idx
-from .i18n import T
 from .mixture import extreme_vertices
 
 GOALS = {
@@ -236,8 +235,7 @@ def _mixture_candidates(score, lower, upper, mix, rng, n_samples, n_local=15) ->
     """Mixture components (indices mix) sum to 1; the other factors stay inside [lower, upper]."""
     V = extreme_vertices(lower[mix], upper[mix])
     if len(V) == 0:
-        raise ValueError(T("Os limites dos componentes não permitem nenhuma mistura.",
-                           "The component limits do not allow any blend."))
+        raise ValueError(("The component limits do not allow any blend."))
     W = rng.dirichlet(np.ones(len(V)), n_samples)
     blends = np.vstack([W @ V, V, V.mean(axis=0)])
     samples = np.tile((lower + upper) / 2, (len(blends), 1))
@@ -300,8 +298,7 @@ def _screen_points(lower, upper, cat, mix, rng, n) -> np.ndarray:
     if mix:
         V = extreme_vertices(lower[mix], upper[mix])
         if len(V) == 0:
-            raise ValueError(T("Os limites dos componentes não permitem nenhuma mistura.",
-                               "The component limits do not allow any blend."))
+            raise ValueError(("The component limits do not allow any blend."))
         X[:, mix] = np.vstack([V, rng.dirichlet(np.ones(len(V)), max(n - len(V), 0)) @ V])[:n]
     return X
 
@@ -369,7 +366,7 @@ def optimize_desirability_report(
     lower = np.asarray(lower, float)
     upper = np.asarray(upper, float)
     if not any(g.kind != "none" for g in goals.values()):
-        raise ValueError(T("Defina um objetivo para pelo menos uma resposta.", "Set a goal for at least one response."))
+        raise ValueError(("Set a goal for at least one response."))
     factors = next(iter(fits.values())).factors
     rng = np.random.default_rng(seed)
 
@@ -433,8 +430,7 @@ def optimize_desirability_report(
     n_rejected = int((~valid).sum())
     C = C[valid]
     if len(C) == 0:
-        raise ValueError(T("Nenhum candidato respeita as restrições dos fatores.",
-                           "No candidate satisfies the factor constraints."))
+        raise ValueError(("No candidate satisfies the factor constraints."))
     # Drop near-duplicate coded points so the ranked table is not padded with clones.
     _, uniq = np.unique(np.round(C, 8), axis=0, return_index=True)
     C = C[np.sort(uniq)]
@@ -454,8 +450,7 @@ def optimize_desirability_report(
 
     feasible = bool(D[chosen[0]] > 0)
     if feasible:
-        message = T(f"Solução viável encontrada (D = {D[chosen[0]]:.4g}).",
-                    f"Feasible solution found (D = {D[chosen[0]]:.4g}).")
+        message = (f"Feasible solution found (D = {D[chosen[0]]:.4g}).")
     else:
         best = C[chosen[:1]]
         gaps = []
@@ -465,19 +460,12 @@ def optimize_desirability_report(
             y = float(fits[name].predict(best)[0])
             if individual_desirability(np.array([y]), g)[0] <= 0:
                 gaps.append(f"{name} = {y:.4g} [{g.low:.4g}, {g.high:.4g}]")
-        message = T("Nenhuma solução viável: D = 0 em todos os candidatos avaliados. Na aproximação mais próxima, "
-                    "fora dos limites: " + "; ".join(gaps) + ". Revise os limites ou a região de busca.",
-                    "No feasible solution: D = 0 for every candidate evaluated. At the closest approximation, out of "
+        message = ("No feasible solution: D = 0 for every candidate evaluated. At the closest approximation, out of "
                     "limits: " + "; ".join(gaps) + ". Revise the limits or the search region.")
     if len(chosen) < n_solutions:
-        message += " " + T(
-            f"Retornadas {len(chosen)} de até {n_solutions} soluções pedidas (máximo disponível nesta busca).",
-            f"Returned {len(chosen)} of up to {n_solutions} requested solutions (maximum available in this search).")
+        message += " " + (f"Returned {len(chosen)} of up to {n_solutions} requested solutions (maximum available in this search).")
     if mode in ("screened", "sampled"):
-        message += " " + T(
-            f"Busca categórica parcial: {n_screened} de {n_total} combinações triadas, {len(combos)} otimizadas; "
-            "o ótimo global não é garantido.",
-            f"Partial categorical search: {n_screened} of {n_total} combinations screened, {len(combos)} "
+        message += " " + (f"Partial categorical search: {n_screened} of {n_total} combinations screened, {len(combos)} "
             "optimized; the global optimum is not guaranteed.")
     report = SearchReport(
         feasible=feasible, message=message, seed=seed, categorical_search=mode, n_combinations=n_total,
@@ -568,15 +556,11 @@ def gradient_setting_display(
             except (TypeError, ValueError):
                 profile = profile_map.get(str(coded))
     if profile is None:
-        limitation = T(
-            f"O fator '{factor.name}' está configurado no DoE como "
-            f"[{factor.low:g}, {factor.high:g}]{(' ' + factor.unit) if factor.unit else ''}; "
-            "não há um perfil %ACN × tempo armazenado neste projeto. "
-            "O valor natural abaixo é a escala cadastrada no fator (via to_real), não um cronograma de gradiente.",
+        limitation = (
             f"Factor '{factor.name}' is configured in the DoE as "
             f"[{factor.low:g}, {factor.high:g}]{(' ' + factor.unit) if factor.unit else ''}; "
             "no %ACN × time profile is stored in this project. "
-            "The natural value below is the factor's registered scale (via to_real), not a gradient schedule.",
+            "The natural value below is the factor's registered scale (via to_real), not a gradient schedule."
         )
     return {
         "name": factor.name,
@@ -598,30 +582,26 @@ def validate_manual_settings(
     errors: list[str] = []
     for f in factors:
         if f.name not in actual:
-            errors.append(T(f"Falta o fator '{f.name}'.", f"Missing factor '{f.name}'."))
+            errors.append((f"Missing factor '{f.name}'."))
             continue
         val = actual[f.name]
         if f.is_categorical:
             label = str(val)
             if label not in f.levels:
-                errors.append(T(
-                    f"{f.name}: nível '{label}' inválido (permitidos: {f.levels}).",
-                    f"{f.name}: invalid level '{label}' (allowed: {f.levels})."))
+                errors.append((f"{f.name}: invalid level '{label}' (allowed: {f.levels})."))
             continue
         try:
             x = float(val)
         except (TypeError, ValueError):
-            errors.append(T(f"{f.name}: valor não numérico.", f"{f.name}: non-numeric value."))
+            errors.append((f"{f.name}: non-numeric value."))
             continue
         if not np.isfinite(x):
-            errors.append(T(f"{f.name}: valor não finito.", f"{f.name}: non-finite value."))
+            errors.append((f"{f.name}: non-finite value."))
             continue
         lo, hi = float(f.low), float(f.high)
         if x < lo - 1e-12 or x > hi + 1e-12:
             unit = f" {f.unit}" if f.unit else ""
-            errors.append(T(
-                f"{f.name}: {x:g} fora dos limites do fator [{lo:g}, {hi:g}]{unit}.",
-                f"{f.name}: {x:g} outside factor bounds [{lo:g}, {hi:g}]{unit}."))
+            errors.append((f"{f.name}: {x:g} outside factor bounds [{lo:g}, {hi:g}]{unit}."))
     return errors
 
 
@@ -647,9 +627,7 @@ def _evaluate_at_coded(
     if len(coded) != len(factors):
         return ManualCandidateResult(
             ok=False,
-            message=T(
-                f"Dimensão codificada {len(coded)} ≠ n° de fatores {len(factors)}.",
-                f"Coded dimension {len(coded)} ≠ number of factors {len(factors)}."))
+            message=(f"Coded dimension {len(coded)} ≠ number of factors {len(factors)}."))
 
     view = _prep_fits_for_estimand(fits, estimand)
     D_arr, parts = overall_desirability(view, goals, coded[None, :])
@@ -696,32 +674,32 @@ def _evaluate_at_coded(
             for name in fits:
                 c = by_resp.get(name)
                 if c is None:
-                    acceptance[name] = T("N/A", "N/A")
+                    acceptance[name] = ("N/A")
                     continue
                 y = predictions.get(name, float("nan"))
                 ok = bool(evaluate_value(y, c)) if np.isfinite(y) else False
-                acceptance[name] = T("Passa", "Pass") if ok else T("Falha", "Fail")
+                acceptance[name] = ("Pass") if ok else ("Fail")
                 flags.append(ok)
             for c in active:
                 if c.response not in acceptance:
                     y = predictions.get(c.response, float("nan"))
                     ok = bool(evaluate_value(y, c)) if np.isfinite(y) else False
-                    acceptance[c.response] = T("Passa", "Pass") if ok else T("Falha", "Fail")
+                    acceptance[c.response] = ("Pass") if ok else ("Fail")
                     flags.append(ok)
             acceptance_ok = all(flags) if flags else None
         else:
             for name in fits:
-                acceptance[name] = T("N/A", "N/A")
+                acceptance[name] = ("N/A")
     else:
         for name, g in goals.items():
             if name not in fits:
                 continue
             if g.kind == "none":
-                acceptance[name] = T("N/A", "N/A")
+                acceptance[name] = ("N/A")
             else:
                 d = individual_d.get(name, 0.0)
                 acceptance[name] = (
-                    T("Passa", "Pass") if (np.isfinite(d) and d > 0) else T("Falha", "Fail"))
+                    ("Pass") if (np.isfinite(d) and d > 0) else ("Fail"))
         acceptance_ok = bool(D > 0)
 
     gradient_notes: list[str] = []
@@ -746,20 +724,15 @@ def _evaluate_at_coded(
                 note += f". {info['limitation']}"
             gradient_notes.append(note)
 
-    msg = T(f"Candidato avaliado (D = {D:.6g}).", f"Candidate evaluated (D = {D:.6g}).")
+    msg = (f"Candidate evaluated (D = {D:.6g}).")
     if snapped_to_reference:
-        msg += " " + T(
-            "Valores coincidem com a solução de referência dentro da tolerância de exibição — "
-            "avaliação no vetor codificado exato do otimizador.",
-            "Values match the reference solution within display tolerance — "
+        msg += " " + ("Values match the reference solution within display tolerance — "
             "evaluated at the optimizer's exact coded vector.")
     if D <= 0 and zero_d:
         detail = "; ".join(
             f"{n}={predictions.get(n, float('nan')):.6g} (d=0)" for n in zero_d
         )
-        msg += " " + T(
-            f"D = 0 porque pelo menos uma resposta ativa saiu da região desejável: {detail}.",
-            f"D = 0 because at least one active response left the desirable region: {detail}.")
+        msg += " " + (f"D = 0 because at least one active response left the desirable region: {detail}.")
 
     return ManualCandidateResult(
         ok=True,
@@ -811,8 +784,7 @@ def evaluate_manual_candidate(
         if actual is None:
             return ManualCandidateResult(
                 ok=False,
-                message=T("Informe os valores dos fatores ou o vetor codificado.",
-                          "Provide factor values or a coded vector."))
+                message=("Provide factor values or a coded vector."))
         errors = validate_manual_settings(factors, actual)
         if errors:
             return ManualCandidateResult(ok=False, message="; ".join(errors))

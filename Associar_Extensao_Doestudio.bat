@@ -1,5 +1,5 @@
 @echo off
-rem Associa .doestudio a este DoE Studio (usuario atual, sem admin).
+rem Associate .doestudio with this DoE Studio (current user, no administrator).
 setlocal
 cd /d "%~dp0"
 
@@ -12,25 +12,24 @@ if not defined PY (
     python -c "import sys" >nul 2>&1 && set "PY=python"
 )
 if not defined PY (
-    echo Python nao encontrado. Abra o DoE Studio uma vez com Iniciar_DoE.bat e tente de novo.
     echo Python not found. Start DoE Studio once with Iniciar_DoE.bat, then retry.
     pause
     exit /b 1
 )
 
-echo Registrando associacao .doestudio...
+echo Registering the .doestudio association...
 %PY% "%~dp0tools\associate_doestudio.py" register
 set "RC=%ERRORLEVEL%"
 echo.
 if not "%RC%"=="0" (
-    echo Falha no registro / registration failed.
+    echo Registration failed.
     pause
     exit /b %RC%
 )
 echo.
-echo Se o Windows ainda abrir no Chrome, faca UMA vez:
-echo   botao direito no .doestudio - Abrir com - Escolher outro aplicativo
-echo   - marque Sempre - Procurar... - selecione Abrir_Doestudio.bat
+echo If Windows still opens the file in Chrome, do this once:
+echo   right-click the .doestudio file - Open with - Choose another app
+echo   - tick Always - Browse... - select Abrir_Doestudio.bat
 echo.
 pause
 exit /b 0

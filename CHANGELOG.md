@@ -1,8 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The application, launchers, and distributed documentation are English only. Portuguese is no longer a selectable interface language. The version number is unchanged.
+
 ## 1.0.0 — 2026-12-13
 
-First independent repository of DoE Studio, separated from the private backup at `jabreumiranda/doe-cursor`.
+First public release of DoE Studio.
 
 - The application, tests, launchers, and the 19 October 2026 scientific audit were carried over.
 - Personal experimental projects, spreadsheets, reports, and research-specific scripts were not transferred.

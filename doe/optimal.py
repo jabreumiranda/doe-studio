@@ -8,7 +8,7 @@ import re
 import numpy as np
 
 from .designs import DesignInfo, Factor, assemble_frame, coded_to_real
-from .i18n import T, tr
+from .i18n import tr
 from .model import MODEL_ORDERS, candidate_terms, effect_coding, model_matrix, uses_intercept
 
 
@@ -47,9 +47,7 @@ def d_optimal(
     G = [np.hstack([F, np.tile(E[b], (N, 1))]) for b in range(nb)]
     P = p + nb - 1
     if n + len(fixed) < P:
-        raise ValueError(T(f"São necessárias pelo menos {P} corridas para estimar o modelo ({p} coeficientes"
-                           + (f" + {nb - 1} de blocos)." if nb > 1 else ")."),
-                           f"At least {P} runs are needed to estimate the model ({p} coefficients"
+        raise ValueError((f"At least {P} runs are needed to estimate the model ({p} coefficients"
                            + (f" + {nb - 1} for blocks)." if nb > 1 else ").")))
     M0 = np.zeros((P, P))
     if len(fixed):
@@ -118,9 +116,7 @@ def d_optimal(
         if unique_idx is not None and unique_ld >= best_ld - 1e-8:
             best_idx, best_ld = unique_idx, unique_ld
     if best_idx is None:
-        raise ValueError(T("Não foi possível obter um planejamento não singular. Aumente o número de corridas "
-                           "ou relaxe as restrições.",
-                           "Could not find a non-singular design. Increase the number of runs or relax the "
+        raise ValueError(("Could not find a non-singular design. Increase the number of runs or relax the "
                            "constraints."))
     order = np.lexsort((best_idx, blocks))
     return [int(best_idx[o]) for o in order]
@@ -179,7 +175,7 @@ def parse_constraint(text: str, factors: list[Factor]):
             lhs, rhs = s.split(op, 1)
             break
     else:
-        raise ValueError(T(f"Restrição sem <= ou >=: '{text}'", f"Constraint without <= or >=: '{text}'"))
+        raise ValueError((f"Constraint without <= or >=: '{text}'"))
     numeric = [(i, f.name) for i, f in enumerate(factors) if not f.is_categorical]
     names = sorted(numeric, key=lambda x: -len(x[1]))
     lut = {name: f" __x{i} " for i, name in names}
@@ -189,16 +185,14 @@ def parse_constraint(text: str, factors: list[Factor]):
     try:
         tree = ast.parse(expr, mode="eval")
     except SyntaxError as exc:
-        raise ValueError(T(f"Restrição inválida: '{text}'", f"Invalid constraint: '{text}'")) from exc
+        raise ValueError((f"Invalid constraint: '{text}'")) from exc
     for node in ast.walk(tree):
         if not isinstance(node, _ALLOWED):
-            raise ValueError(T(f"Restrição inválida: '{text}' (use apenas números, nomes de fatores e + - * /)",
-                               f"Invalid constraint: '{text}' (use only numbers, factor names and + - * /)"))
+            raise ValueError((f"Invalid constraint: '{text}' (use only numbers, factor names and + - * /)"))
         if isinstance(node, ast.Name) and not re.fullmatch(r"__x\d+", node.id):
-            raise ValueError(T(f"Restrição '{text}': nome desconhecido '{node.id}'.",
-                               f"Constraint '{text}': unknown name '{node.id}'."))
+            raise ValueError((f"Constraint '{text}': unknown name '{node.id}'."))
         if isinstance(node, ast.Constant) and not isinstance(node.value, (int, float)):
-            raise ValueError(T(f"Restrição inválida: '{text}'", f"Invalid constraint: '{text}'"))
+            raise ValueError((f"Invalid constraint: '{text}'"))
     code = compile(tree, "<restricao>", "eval")
     less = op in ("<=", "<")
 
@@ -238,8 +232,7 @@ def process_candidates(factors: list[Factor], constraints: list[str] | None = No
     if checks:
         C = C[constraint_mask(C, factors, checks)]
         if len(C) == 0:
-            raise ValueError(T("Nenhum ponto satisfaz as restrições dentro dos limites dos fatores.",
-                               "No point satisfies the constraints inside the factor limits."))
+            raise ValueError(("No point satisfies the constraints inside the factor limits."))
     return C
 
 
@@ -264,8 +257,7 @@ def select_design(
     nb = max(1, int(n_blocks))
     n_model = max(p + nb - 1, int(n_model or p))
     if np.linalg.matrix_rank(F) < p:
-        raise ValueError(T("O modelo escolhido não é estimável com os pontos candidatos (restrições muito fortes?).",
-                           "The chosen model cannot be estimated from the candidate points (constraints too "
+        raise ValueError(("The chosen model cannot be estimated from the candidate points (constraints too "
                            "tight?)."))
     model_blocks = even_blocks(n_model, nb)
     chosen = d_optimal(F, n_model, seed=seed, blocks=model_blocks if nb > 1 else None)
@@ -290,21 +282,15 @@ def select_design(
 def design_notes(p: int, idx, types, n_cand: int, constraints, blocks) -> list[str]:
     n_model = sum(t not in ("Falta de ajuste", "Réplica") for t in types)
     n_lof, n_rep = types.count("Falta de ajuste"), types.count("Réplica")
-    notes = [T(f"{p} coeficientes no modelo. {n_model} pontos do modelo, {n_lof} para falta de ajuste, "
-               f"{n_rep} réplicas.",
-               f"{p} model coefficients. {n_model} model points, {n_lof} lack-of-fit points, {n_rep} replicates."),
-             T(f"{n_cand} pontos candidatos" + (" (dentro das restrições)." if constraints else "."),
-               f"{n_cand} candidate points" + (" (inside the constraints)." if constraints else "."))]
+    notes = [(f"{p} model coefficients. {n_model} model points, {n_lof} lack-of-fit points, {n_rep} replicates."),
+             (f"{n_cand} candidate points" + (" (inside the constraints)." if constraints else "."))]
     if blocks is not None:
         sizes = ", ".join(map(str, np.bincount(blocks)[1:]))
         nb = len(set(blocks))
-        notes.append(T(f"{nb} blocos com {sizes} corridas. As corridas foram escolhidas considerando o efeito de "
-                       "bloco no modelo (D-ótimo em blocos).",
-                       f"{nb} blocks with {sizes} runs. The runs were chosen accounting for the block effect in "
+        notes.append((f"{nb} blocks with {sizes} runs. The runs were chosen accounting for the block effect in "
                        "the model (blocked D-optimal)."))
     if len(idx) <= p + (0 if blocks is None else len(set(blocks)) - 1):
-        notes.append(T("Sem graus de liberdade para o erro: adicione réplicas e pontos de falta de ajuste.",
-                       "No degrees of freedom for error: add replicates and lack-of-fit points."))
+        notes.append(("No degrees of freedom for error: add replicates and lack-of-fit points."))
     return notes
 
 
@@ -326,7 +312,7 @@ def build_d_optimal(
                                           n_blocks=n_blocks, seed=seed)
     df = assemble_frame(C[idx], types, factors, responses, blocks, randomize, seed)
     model = tr(MODEL_ORDERS[order]).split(" (")[0].lower()
-    notes = [T(f"Modelo {model}.", f"{model.capitalize()} model.")] + design_notes(p, idx, types, len(C),
+    notes = [(f"{model.capitalize()} model.")] + design_notes(p, idx, types, len(C),
                                                                                    constraints, blocks)
-    return df, DesignInfo(kind="dopt", name=T(f"D-ótimo com {len(df)} corridas", f"D-optimal with {len(df)} runs"),
+    return df, DesignInfo(kind="dopt", name=(f"D-optimal with {len(df)} runs"),
                           n_runs=len(df), notes=notes)

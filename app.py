@@ -1,9 +1,9 @@
-"""DoE Studio - Planejamento e análise de experimentos / Design and analysis of experiments.
+"""DoE Studio — design and analysis of experiments.
 
-Execute com / run with:  streamlit run app.py   (ou dê dois cliques em Iniciar_DoE.bat)
+Run with:  streamlit run app.py   (or double-click Iniciar_DoE.bat)
 
-Abrir um projeto pela linha de comando / open a project from the command line:
-  streamlit run app.py -- caminho/arquivo.doestudio
+To open a project from the command line:
+  streamlit run app.py -- path/to/file.doestudio
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ from doe import robustness as rob
 from doe import session_persist as sp
 from doe import style as sty
 from doe.excel_io import META_COLS, read_upload, to_excel, workbook
-from doe.i18n import LANGS, T, get_lang, set_lang, tr, tr_df
+from doe.i18n import tr, tr_df
 from doe.model import MODEL_ORDERS, candidate_terms, model_matrix, orders_for, uses_intercept
 from doe.version import PROJECT_EXTENSION, __version__
 
@@ -93,15 +93,9 @@ KIND_OPTIONS = ["Numérico", "Categórico", "Mistura"]
 NO_BLOCK = "(nenhuma)"
 ss = st.session_state
 
-# Persist language choice across sessions; welcome dialog stays per-session so it
-# still appears on a fresh open (only lang is restored from disk).
-_prefs = sp.load_prefs()
-_pref_lang = _prefs.get("lang") if _prefs.get("lang") in LANGS else "pt"
-ss.setdefault("lang", _pref_lang)
-ss.setdefault("lang_welcome_done", False)
+# The interface is English only. A saved language preference is ignored.
 ss.setdefault("recovery_prompt_done", False)
 ss.setdefault("_recovery_last_write", None)
-set_lang(ss.lang)
 for _k, _v in sty.DEFAULT_STYLE.items():
     ss.setdefault(f"sty_{_k}", _v)
 sty.set_style({k: ss[f"sty_{k}"] for k in sty.DEFAULT_STYLE})
@@ -112,8 +106,8 @@ sty.set_style({k: ss[f"sty_{k}"] for k in sty.DEFAULT_STYLE})
 # --------------------------------------------------------------------------- #
 def init_state() -> None:
     ss.setdefault("factors_df", pd.DataFrame({
-        "Nome": [T("Temperatura", "Temperature"), T("Tempo", "Time"), T("Concentração", "Concentration"),
-                 T("Catalisador", "Catalyst")],
+        "Nome": [("Temperature"), ("Time"), ("Concentration"),
+                 ("Catalyst")],
         "Unidade": ["°C", "min", "%", ""],
         "Tipo": ["Numérico", "Numérico", "Numérico", "Categórico"],
         "Mínimo (-1)": [60.0, 10.0, 1.0, np.nan],
@@ -121,8 +115,8 @@ def init_state() -> None:
         "Níveis (categóricos)": ["", "", "", "A; B"],
     }))
     ss.setdefault("mix_df", pd.DataFrame({
-        "Nome": [T("Polietileno", "Polyethylene"), T("Poliestireno", "Polystyrene"),
-                 T("Polipropileno", "Polypropylene")],
+        "Nome": [("Polyethylene"), ("Polystyrene"),
+                 ("Polypropylene")],
         "Mínimo": [0.0, 0.0, 0.0],
         "Máximo": [100.0, 100.0, 100.0],
     }))
@@ -159,7 +153,7 @@ def init_state() -> None:
 
 
 def explain(key: str, label: str | None = None) -> None:
-    with st.expander("ℹ️ " + (label or T("O que significa?", "What does this mean?"))):
+    with st.expander("ℹ️ " + (label or ("What does this mean?"))):
         st.markdown(gd.text(key))
 
 
@@ -289,7 +283,7 @@ def _palette_selectbox(label: str, options: list[str], key: str, *, kind: str = 
                        on_change=None, args=None, empty_ok: bool = False) -> str:
     """Selectbox with color-swatch prefix on each option + HTML strip of the current choice."""
     opts = ([""] + list(options)) if empty_ok else list(options)
-    empty = T("(padrão)", "(default)") if empty_ok else None
+    empty = ("(default)") if empty_ok else None
     kw = dict(key=key, format_func=lambda v, k=kind, e=empty: sty.palette_option_label(v, kind=k, empty=e))
     if on_change is not None:
         kw["on_change"] = on_change
@@ -304,18 +298,16 @@ def _palette_selectbox(label: str, options: list[str], key: str, *, kind: str = 
 
 def chart_editor(key: str, texts, colors, has_scale: bool, base_height: int) -> None:
     ov = ss.chart_ov.get(key, {})
-    with st.popover("✏️ " + T("Editar gráfico", "Edit chart")):
-        st.caption(T("Dica: clique direto nos títulos, eixos ou legenda do gráfico para editar na hora (vale para a "
-                     "imagem baixada pelo ícone 📷). As mudanças feitas aqui ficam salvas.",
-                     "Tip: click the chart title, axis titles or legend to edit them in place (applies to the image "
+    with st.popover("✏️ " + ("Edit chart")):
+        st.caption(("Tip: click the chart title, axis titles or legend to edit them in place (applies to the image "
                      "downloaded with the 📷 icon). Changes made here are kept."))
-        st.markdown("**" + T("Textos", "Texts") + "**")
+        st.markdown("**" + ("Texts") + "**")
         for slot, label, base in texts:
             wk = _wkey(key, slot)
             _ensure_widget(wk, ov.get(slot, base))
             st.text_input(label, key=wk, on_change=_store_override, args=(key, slot, wk))
         if colors:
-            st.markdown("**" + T("Cores", "Colors") + "**")
+            st.markdown("**" + ("Colors") + "**")
             cols = st.columns(3)
             for n, (slot, label, base) in enumerate(colors):
                 wk = _wkey(key, slot)
@@ -324,12 +316,12 @@ def chart_editor(key: str, texts, colors, has_scale: bool, base_height: int) -> 
         if has_scale:
             wk = f"ov_{key}_cs"
             _ensure_widget(wk, ov.get("cs", ""))
-            _palette_selectbox(T("Paleta deste gráfico", "Palette for this chart"), sty.COLORSCALES, wk,
+            _palette_selectbox(("Palette for this chart"), sty.COLORSCALES, wk,
                                kind="colorscale", empty_ok=True,
                                on_change=_store_override, args=(key, "cs", wk))
             wk = f"ov_{key}_csr"
             _ensure_widget(wk, bool(ov.get("csr", False)))
-            st.checkbox(T("Inverter paleta", "Reverse palette"), key=wk,
+            st.checkbox(("Reverse palette"), key=wk,
                         on_change=_store_override, args=(key, "csr", wk))
         wk = f"ov_{key}_h"
         raw_h = ov.get("h", base_height)
@@ -345,9 +337,9 @@ def chart_editor(key: str, texts, colors, has_scale: bool, base_height: int) -> 
         except (TypeError, ValueError):
             ss[wk] = h0
         # Keyword-only bounds; never pass value= alongside key= (session conflict → weird heights).
-        st.number_input(T("Altura (px)", "Height (px)"), min_value=200, max_value=2000, step=50, key=wk,
+        st.number_input(("Height (px)"), min_value=200, max_value=2000, step=50, key=wk,
                         on_change=_store_override, args=(key, "h", wk))
-        st.button(T("Restaurar este gráfico", "Reset this chart"), key=f"ov_{key}_reset", on_click=_reset_chart,
+        st.button(("Reset this chart"), key=f"ov_{key}_reset", on_click=_reset_chart,
                   args=(key,))
 
 
@@ -376,11 +368,7 @@ def show(fig, key: str) -> None:
 
 
 def PRED_ESTIMAND_NOTE() -> str:
-    return T("Resposta transformada: 'Previsto' é a retransformação direta, que estima a mediana condicional; o IC é "
-             "o intervalo para essa mediana e o IP vale para uma nova observação na escala original. 'Média "
-             "(smearing)' (Duan) e 'Média (normal)' estimam a média condicional; a normal supõe erros normais na "
-             "escala transformada e não existe para 1/y.",
-             "Transformed response: 'Predicted' is the direct back-transform, which estimates the conditional median; "
+    return ("Transformed response: 'Predicted' is the direct back-transform, which estimates the conditional median; "
              "the CI is the interval for that median and the PI holds for one new observation on the original scale. "
              "'Mean (smearing)' (Duan) and 'Mean (normal)' estimate the conditional mean; the normal one assumes "
              "normal errors on the transformed scale and does not exist for 1/y.")
@@ -850,7 +838,6 @@ def open_project_bytes(data: bytes, *, path: str | None = None, name: str | None
     ss.proj_name_input = ss.project_name or ""
     ss.proj_desc_input = (ss.project_meta.get("description") or "")
     ss.project_notices = notices
-    set_lang(ss.lang if ss.get("lang") in ("pt", "en") else get_lang())
 
 
 def schedule_open_project(data: bytes, *, path: str | None = None, name: str | None = None,
@@ -889,7 +876,7 @@ def _cli_project_arg() -> Path | None:
 
 
 def localize_types(df: pd.DataFrame) -> pd.DataFrame:
-    if get_lang() == "en" and "Tipo de Ponto" in df:
+    if "Tipo de Ponto" in df:
         df = df.copy()
         df["Tipo de Ponto"] = df["Tipo de Ponto"].map(tr)
     return df
@@ -897,9 +884,9 @@ def localize_types(df: pd.DataFrame) -> pd.DataFrame:
 
 # ----- examples ----- #
 def example_process() -> None:
-    temp, time_, conc, cat = T("Temperatura", "Temperature"), T("Tempo", "Time"), T("Concentração", "Concentration"), \
-        T("Catalisador", "Catalyst")
-    y1, y2 = T("Rendimento", "Yield"), T("Impureza", "Impurity")
+    temp, time_, conc, cat = ("Temperature"), ("Time"), ("Concentration"), \
+        ("Catalyst")
+    y1, y2 = ("Yield"), ("Impurity")
     factors = [ds.Factor(temp, 60, 90, "°C"), ds.Factor(time_, 10, 30, "min"), ds.Factor(conc, 1, 5, "%"),
                ds.Factor(cat, kind=ds.CATEGORICAL, levels=["A", "B"])]
     df, info = ds.build_design("bbd", factors, [y1, y2], center_points=3, seed=7)
@@ -918,8 +905,8 @@ def example_process() -> None:
 
 def example_mixture() -> None:
     # Cornell / Montgomery: yarn elongation, simplex-lattice {3,2} with replicates.
-    names = [T("Polietileno", "Polyethylene"), T("Poliestireno", "Polystyrene"), T("Polipropileno", "Polypropylene")]
-    resp = T("Elongação", "Elongation")
+    names = [("Polyethylene"), ("Polystyrene"), ("Polypropylene")]
+    resp = ("Elongation")
     factors = ds.mixture_factors(names, [0, 0, 0], [100, 100, 100], 100.0, "%")
     pts = {(1, 0, 0): [11.0, 12.4], (0.5, 0.5, 0): [15.0, 14.8, 16.1], (0, 1, 0): [8.8, 10.0],
            (0, 0.5, 0.5): [10.0, 9.7, 11.8], (0, 0, 1): [16.8, 16.0], (0.5, 0, 0.5): [17.7, 16.4, 16.6]}
@@ -927,17 +914,16 @@ def example_mixture() -> None:
     y = [v for ys in pts.values() for v in ys]
     df = ds.assemble_frame(Z, [mx.point_type(z) for z in Z], factors, [resp], None, True, 3)
     df[resp] = np.array(y)[df["Ordem Padrão"].to_numpy() - 1]
-    info = ds.DesignInfo("mix_lattice", T("Simplex-lattice {3, 2} com réplicas (Cornell)",
-                                          "Simplex-lattice {3, 2} with replicates (Cornell)"), len(df))
+    info = ds.DesignInfo("mix_lattice", ("Simplex-lattice {3, 2} with replicates (Cornell)"), len(df))
     set_data(localize_types(df), factors, [resp], info)
 
 
 def example_combined() -> None:
     # Formulation (3 components) x cure temperature, simplex-centroid crossed with a 2-level factorial.
-    names = [T("Resina", "Resin"), T("Endurecedor", "Hardener"), T("Carga", "Filler")]
-    resp = T("Dureza", "Hardness")
+    names = [("Resin"), ("Hardener"), ("Filler")]
+    resp = ("Hardness")
     factors = ds.mixture_factors(names, [40, 10, 0], [90, 60, 50], 100.0, "%")
-    factors += [ds.Factor(T("Temperatura de cura", "Cure temperature"), 80, 120, "°C")]
+    factors += [ds.Factor(("Cure temperature"), 80, 120, "°C")]
     df, info = mx.build_mixture_design("centroid", factors, [resp], augment=True, process_levels=2, seed=5)
     X = an.coded_data(df, factors)
     a, b, c, t = X.T
@@ -1027,8 +1013,7 @@ def _surface_response_picker(default_resp: str, key: str):
     """
     fits, auto_fitted = current_fits()
     if not fits:
-        st.info(T("Nenhuma resposta com dados suficientes para o gráfico.",
-                  "No response has enough data for the plot."))
+        st.info(("No response has enough data for the plot."))
         return None, default_resp
     names = list(fits)
     if len(names) == 1:
@@ -1036,12 +1021,10 @@ def _surface_response_picker(default_resp: str, key: str):
     else:
         if key not in ss or ss[key] not in names:
             ss[key] = default_resp if default_resp in fits else names[0]
-        rsel = st.selectbox(T("Resposta no gráfico", "Response on the plot"), names, key=key,
-                            help=T("Modelo da resposta escolhida (com efeito de bloco, se houver).",
-                                   "Model for the chosen response (with block effect, if any)."))
+        rsel = st.selectbox(("Response on the plot"), names, key=key,
+                            help=("Model for the chosen response (with block effect, if any)."))
     if rsel in auto_fitted:
-        st.caption(T("Usando o modelo sugerido para esta resposta. Abra-a na seção 1 para escolher outro modelo.",
-                     "Using the suggested model for this response. Open it in section 1 to choose another model."))
+        st.caption(("Using the suggested model for this response. Open it in section 1 to choose another model."))
     return fits[rsel], rsel
 
 
@@ -1064,22 +1047,17 @@ def render_evaluation(df: pd.DataFrame, factors, key: str, blocks=None) -> None:
     _clamp_session_number(ev_snr_key, 0.25, 10.0, 2.0)
     _ensure_widget(ev_alpha_key, 0.05)
     _clamp_session_number(ev_alpha_key, 0.001, 0.2, 0.05)
-    order = c[0].selectbox(T("Modelo a avaliar", "Model to evaluate"), keys,
+    order = c[0].selectbox(("Model to evaluate"), keys,
                            format_func=lambda o: tr(orders[o]), key=ev_order_key)
-    snr = c[1].number_input(T("Efeito a detectar (em σ)", "Effect to detect (in σ)"),
+    snr = c[1].number_input(("Effect to detect (in σ)"),
                             min_value=0.25, max_value=10.0, step=0.25, key=ev_snr_key,
-                            help=T("Variação da resposta causada pelo termo na região dos fatores (do mínimo ao "
-                                   "máximo para efeitos principais), dividida pelo desvio-padrão do erro. "
-                                   "2 = efeito do dobro do ruído.",
-                                   "Response change caused by the term across the factor region (low to high for "
+                            help=("Response change caused by the term across the factor region (low to high for "
                                    "main effects), divided by the error standard deviation. 2 = effect twice the "
                                    "noise."))
     alpha = c[2].number_input("α", min_value=0.001, max_value=0.2, step=0.01, format="%.3f", key=ev_alpha_key)
-    conv_labels = {"range": T("Variação causada pelo termo na região (A² = centro→extremo)",
-                              "Change caused by the term across the region (A² = centre→edge)"),
-                   "half": T("Convenção anterior: coeficiente = efeito/2 em todos os termos",
-                             "Previous convention: coefficient = effect/2 for every term")}
-    convention = st.radio(T("Definição do efeito para o poder", "Effect definition for power"), list(conv_labels),
+    conv_labels = {"range": ("Change caused by the term across the region (A² = centre→edge)"),
+                   "half": ("Previous convention: coefficient = effect/2 for every term")}
+    convention = st.radio(("Effect definition for power"), list(conv_labels),
                           format_func=conv_labels.get, horizontal=True, key=f"ev_conv_{key}")
     try:
         e = ev.evaluate_design(Xc, factors, order, blocks, alpha, snr, convention)
@@ -1087,42 +1065,33 @@ def render_evaluation(df: pd.DataFrame, factors, key: str, blocks=None) -> None:
         st.warning(str(exc))
         return
     m = st.columns(6)
-    m[0].metric(T("Corridas", "Runs"), e["n"])
-    m[1].metric(T("Coeficientes", "Coefficients"), e["p"])
-    m[2].metric(T("GL do resíduo", "Residual df"), e["df_res"])
-    m[3].metric(T("GL erro puro", "Pure error df"), e["df_pe"])
-    m[4].metric(T("GL falta de ajuste", "Lack-of-fit df"), max(e["df_lof"], 0))
-    m[5].metric(T("Alavancagem máx.", "Max leverage"), f"{e['max_leverage']:.3f}")
+    m[0].metric(("Runs"), e["n"])
+    m[1].metric(("Coefficients"), e["p"])
+    m[2].metric(("Residual df"), e["df_res"])
+    m[3].metric(("Pure error df"), e["df_pe"])
+    m[4].metric(("Lack-of-fit df"), max(e["df_lof"], 0))
+    m[5].metric(("Max leverage"), f"{e['max_leverage']:.3f}")
     if np.isfinite(e["d_efficiency"]):
-        st.caption(T(f"D-eficiência: {e['d_efficiency']:.1f}%", f"D-efficiency: {e['d_efficiency']:.1f}%"))
+        st.caption((f"D-efficiency: {e['d_efficiency']:.1f}%"))
     table = e["table"]
     table = table[[c for c in table.columns if not table[c].isna().all()]]
     show_table(table)
     if "Poder (%)" in table:
-        st.caption(T("Poder do teste t bilateral de cada coeficiente (t não central, σ = 1). 'Coeficiente assumido' é o "
-                     "β correspondente ao efeito escolhido: lineares e interações variam de −1 a +1 (β = efeito/2); "
-                     "na primeira definição, A² varia de 0 (centro) a 1 (extremo), então β = efeito.",
-                     "Power of the two-sided t test of each coefficient (noncentral t, σ = 1). 'Assumed coefficient' "
+        st.caption(("Power of the two-sided t test of each coefficient (noncentral t, σ = 1). 'Assumed coefficient' "
                      "is the β matching the chosen effect: main effects and interactions run from −1 to +1 "
                      "(β = effect/2); with the first definition, A² runs from 0 (centre) to 1 (edge), so β = effect."))
         if len(e["joint"]):
-            st.markdown(T("**Teste F conjunto** (fatores categóricos com mais de 2 níveis)",
-                          "**Joint F test** (categorical factors with more than 2 levels)"))
+            st.markdown(("**Joint F test** (categorical factors with more than 2 levels)"))
             show_table(e["joint"])
-            st.caption(T("F não central na configuração menos favorável: dois níveis diferem pelo efeito escolhido "
-                         "e os demais ficam na média (convenção das curvas características de operação).",
-                         "Noncentral F in the least favourable configuration: two levels differ by the chosen "
+            st.caption(("Noncentral F in the least favourable configuration: two levels differ by the chosen "
                          "effect and the others sit at the mean (operating-characteristic curve convention)."))
         low = table.loc[table["Poder (%)"] < 80, "Termo"].tolist()
         if low:
-            st.warning(T(f"Poder abaixo de 80% para: {', '.join(low)}. Considere mais corridas ou réplicas.",
-                         f"Power below 80% for: {', '.join(low)}. Consider more runs or replicates."))
+            st.warning((f"Power below 80% for: {', '.join(low)}. Consider more runs or replicates."))
         else:
-            st.success(T("Todos os termos têm poder ≥ 80% para o efeito escolhido.",
-                         "Every term has power ≥ 80% for the chosen effect."))
+            st.success(("Every term has power ≥ 80% for the chosen effect."))
     if e["df_res"] == 0:
-        st.warning(T("Sem graus de liberdade para o erro neste modelo: não haverá testes de significância.",
-                     "No degrees of freedom for error with this model: there will be no significance tests."))
+        st.warning(("No degrees of freedom for error with this model: there will be no significance tests."))
     show(pl.fds_plot(e["fds"]), f"fds_{key}")
     explain("evaluation")
 
@@ -1138,8 +1107,7 @@ if not ss.cli_project_loaded:
         try:
             open_project_bytes(cli.read_bytes(), path=str(cli.resolve()), name=cli.stem)
         except Exception as exc:  # noqa: BLE001
-            ss.project_notices = [T(f"Não foi possível abrir {cli}: {exc}",
-                                    f"Could not open {cli}: {exc}")]
+            ss.project_notices = [(f"Could not open {cli}: {exc}")]
 
 
 def _render_recovery_gate() -> bool:
@@ -1151,59 +1119,31 @@ def _render_recovery_gate() -> bool:
         ss.recovery_prompt_done = True
         return False
     age_min = max(1, int(round(float(info["age_s"]) / 60.0)))
-    pname = info.get("project_name") or T("(sem nome)", "(unnamed)")
-    st.warning(T(
-        f"Rascunho automático encontrado: **{pname}** (há ~{age_min} min). "
-        "A sessão anterior caiu ou o app foi fechado sem salvar.",
-        f"Automatic draft found: **{pname}** (~{age_min} min ago). "
+    pname = info.get("project_name") or ("(unnamed)")
+    st.warning((f"Automatic draft found: **{pname}** (~{age_min} min ago). "
         "The previous session dropped or the app was closed without saving."))
     c1, c2 = st.columns(2)
-    if c1.button(T("Recuperar trabalho", "Recover work"), type="primary", width="stretch",
+    if c1.button(("Recover work"), type="primary", width="stretch",
                  key="recovery_yes"):
         try:
             raw = Path(info["path"]).read_bytes()
         except OSError as exc:
-            ss.project_notices = [T(f"Falha ao ler rascunho: {exc}", f"Could not read draft: {exc}")]
+            ss.project_notices = [(f"Could not read draft: {exc}")]
             clear_recovery_snapshot()
             ss.recovery_prompt_done = True
             st.rerun()
-        open_project_bytes(raw, name=info.get("project_name") or T("recuperado", "recovered"))
+        open_project_bytes(raw, name=info.get("project_name") or ("recovered"))
         ss.recovery_prompt_done = True
         if ss.get("base_data") is not None:
             ss.dirty = True
             ss["_recovery_last_write"] = None
             maybe_autosave_recovery()
         st.rerun()
-    if c2.button(T("Descartar rascunho", "Discard draft"), width="stretch", key="recovery_no"):
+    if c2.button(("Discard draft"), width="stretch", key="recovery_no"):
         clear_recovery_snapshot()
         ss.recovery_prompt_done = True
         st.rerun()
     return True
-
-
-@st.dialog("🌐 Idioma / Language")
-def _language_welcome() -> None:
-    st.markdown(
-        "Escolha o idioma da interface **antes** de começar. "
-        "You can change the interface language **before** you start.\n\n"
-        "A opção continua disponível na barra lateral. "
-        "The choice remains available in the sidebar."
-    )
-    choice = st.radio(
-        "Idioma / Language",
-        list(LANGS),
-        format_func=LANGS.get,
-        index=list(LANGS).index(ss.lang) if ss.lang in LANGS else 0,
-        key="lang_welcome_choice",
-        horizontal=True,
-        label_visibility="collapsed",
-    )
-    if st.button("Continuar / Continue", type="primary", width="stretch"):
-        ss.lang = choice
-        set_lang(choice)
-        ss.lang_welcome_done = True
-        sp.update_prefs(lang=choice)
-        st.rerun()
 
 
 # --------------------------------------------------------------------------- #
@@ -1218,112 +1158,97 @@ def style_panel() -> None:
     """Global chart appearance. Essentials stay visible; the rest live under Advanced
     (widgets still mount every run so sty_* keys persist). chart_editor() is separate.
     """
-    with st.expander("🎨 " + T("Aparência dos gráficos", "Chart appearance"), expanded=False):
-        st.caption(T("Afeta todos os gráficos. Para um só, use ✏️ Editar gráfico abaixo dele.",
-                     "Applies to every chart. For one chart, use ✏️ Edit chart below it."))
+    with st.expander("🎨 " + ("Chart appearance"), expanded=False):
+        st.caption(("Applies to every chart. For one chart, use ✏️ Edit chart below it."))
 
         # --- Essentials: high-impact palettes, significance colors, theme, export ---
-        _palette_selectbox(T("Paleta de contorno / superfície", "Contour / surface palette"),
+        _palette_selectbox(("Contour / surface palette"),
                            sty.COLORSCALES, "sty_colorscale", kind="colorscale")
-        _palette_selectbox(T("Paleta da desejabilidade", "Desirability palette"),
+        _palette_selectbox(("Desirability palette"),
                            sty.COLORSCALES, "sty_desir_scale", kind="colorscale")
-        _palette_selectbox(T("Paleta das séries (linhas)", "Series palette (lines)"),
+        _palette_selectbox(("Series palette (lines)"),
                            sty.PALETTES, "sty_palette", kind="qualitative")
         c = st.columns(2)
-        c[0].color_picker(T("Significativo", "Significant"), key="sty_sig_color")
-        c[1].color_picker(T("Não significativo", "Not significant"), key="sty_ns_color")
-        st.selectbox(T("Tema", "Theme"), sty.TEMPLATES, key="sty_template")
-        st.markdown("**" + T("Exportar imagem (ícone 📷)", "Export image (📷 icon)") + "**")
+        c[0].color_picker(("Significant"), key="sty_sig_color")
+        c[1].color_picker(("Not significant"), key="sty_ns_color")
+        st.selectbox(("Theme"), sty.TEMPLATES, key="sty_template")
+        st.markdown("**" + ("Export image (📷 icon)") + "**")
         c = st.columns(2)
-        c[0].selectbox(T("Formato", "Format"), sty.EXPORT_FORMATS, key="sty_export_format")
-        c[1].number_input(T("Resolução (escala)", "Resolution (scale)"), 1, 6, key="sty_export_scale")
-        st.button(T("Restaurar aparência padrão", "Reset appearance"), key="sty_reset", on_click=_reset_style,
+        c[0].selectbox(("Format"), sty.EXPORT_FORMATS, key="sty_export_format")
+        c[1].number_input(("Resolution (scale)"), 1, 6, key="sty_export_scale")
+        st.button(("Reset appearance"), key="sty_reset", on_click=_reset_style,
                   width="stretch")
 
         # --- Advanced: same keys/defaults; nested expander stays collapsed by default ---
-        with st.expander(T("Ajustes avançados", "Advanced settings"), expanded=False):
-            st.markdown("**" + T("Cores e paletas", "Colors and palettes") + "**")
-            st.checkbox(T("Inverter paleta", "Reverse palette"), key="sty_reverse_scale")
-            st.checkbox(T("Valores nas linhas de contorno", "Values on contour lines"), key="sty_contour_labels")
+        with st.expander(("Advanced settings"), expanded=False):
+            st.markdown("**" + ("Colors and palettes") + "**")
+            st.checkbox(("Reverse palette"), key="sty_reverse_scale")
+            st.checkbox(("Values on contour lines"), key="sty_contour_labels")
             c = st.columns(2)
-            c[0].color_picker(T("Pontos experimentais", "Design points"), key="sty_point_color")
-            c[1].color_picker(T("Linhas de referência", "Reference lines"), key="sty_ref_color")
-            st.markdown("**" + T("Fontes", "Fonts") + "**")
-            st.selectbox(T("Fonte", "Font"), sty.FONTS, key="sty_font_family")
+            c[0].color_picker(("Design points"), key="sty_point_color")
+            c[1].color_picker(("Reference lines"), key="sty_ref_color")
+            st.markdown("**" + ("Fonts") + "**")
+            st.selectbox(("Font"), sty.FONTS, key="sty_font_family")
             c = st.columns(2)
-            c[0].number_input(T("Título: tamanho", "Title: size"), 8, 40, key="sty_title_size")
-            c[1].color_picker(T("Título: cor", "Title: color"), key="sty_title_color")
-            c[0].number_input(T("Títulos dos eixos: tamanho", "Axis titles: size"), 8, 36, key="sty_axis_title_size")
-            c[1].color_picker(T("Títulos dos eixos: cor", "Axis titles: color"), key="sty_axis_title_color")
-            c[0].number_input(T("Números dos eixos: tamanho", "Tick labels: size"), 6, 30, key="sty_tick_size")
-            c[1].color_picker(T("Números dos eixos: cor", "Tick labels: color"), key="sty_tick_color")
-            c[0].number_input(T("Demais textos: tamanho", "Other text: size"), 6, 30, key="sty_font_size")
-            c[1].color_picker(T("Demais textos: cor", "Other text: color"), key="sty_font_color")
-            c[0].checkbox(T("Título em negrito", "Bold title"), key="sty_title_bold")
-            c[1].checkbox(T("Eixos em negrito", "Bold axis titles"), key="sty_axis_title_bold")
-            st.markdown("**" + T("Eixos, grade e fundo", "Axes, grid and background") + "**")
+            c[0].number_input(("Title: size"), 8, 40, key="sty_title_size")
+            c[1].color_picker(("Title: color"), key="sty_title_color")
+            c[0].number_input(("Axis titles: size"), 8, 36, key="sty_axis_title_size")
+            c[1].color_picker(("Axis titles: color"), key="sty_axis_title_color")
+            c[0].number_input(("Tick labels: size"), 6, 30, key="sty_tick_size")
+            c[1].color_picker(("Tick labels: color"), key="sty_tick_color")
+            c[0].number_input(("Other text: size"), 6, 30, key="sty_font_size")
+            c[1].color_picker(("Other text: color"), key="sty_font_color")
+            c[0].checkbox(("Bold title"), key="sty_title_bold")
+            c[1].checkbox(("Bold axis titles"), key="sty_axis_title_bold")
+            st.markdown("**" + ("Axes, grid and background") + "**")
             c = st.columns(2)
-            c[0].color_picker(T("Cor dos eixos", "Axis color"), key="sty_axis_color")
-            c[1].number_input(T("Espessura dos eixos", "Axis width"), 0, 6, key="sty_axis_width")
-            c[0].checkbox(T("Linha dos eixos", "Axis lines"), key="sty_show_axis_line")
-            c[1].checkbox(T("Moldura (caixa)", "Frame (box)"), key="sty_mirror")
-            c[0].checkbox(T("Marcas para fora", "Ticks outside"), key="sty_ticks_outside")
-            c[1].checkbox(T("Grade", "Grid"), key="sty_grid")
-            c[0].color_picker(T("Cor da grade", "Grid color"), key="sty_grid_color")
-            st.checkbox(T("Cores de fundo personalizadas", "Custom background colors"), key="sty_custom_bg")
+            c[0].color_picker(("Axis color"), key="sty_axis_color")
+            c[1].number_input(("Axis width"), 0, 6, key="sty_axis_width")
+            c[0].checkbox(("Axis lines"), key="sty_show_axis_line")
+            c[1].checkbox(("Frame (box)"), key="sty_mirror")
+            c[0].checkbox(("Ticks outside"), key="sty_ticks_outside")
+            c[1].checkbox(("Grid"), key="sty_grid")
+            c[0].color_picker(("Grid color"), key="sty_grid_color")
+            st.checkbox(("Custom background colors"), key="sty_custom_bg")
             c = st.columns(2)
-            c[0].color_picker(T("Área do gráfico", "Plot area"), key="sty_plot_bg", disabled=not ss.sty_custom_bg)
-            c[1].color_picker(T("Fundo externo", "Outer background"), key="sty_paper_bg",
+            c[0].color_picker(("Plot area"), key="sty_plot_bg", disabled=not ss.sty_custom_bg)
+            c[1].color_picker(("Outer background"), key="sty_paper_bg",
                                disabled=not ss.sty_custom_bg)
-            st.markdown("**" + T("Linhas e marcadores", "Lines and markers") + "**")
+            st.markdown("**" + ("Lines and markers") + "**")
             c = st.columns(2)
-            c[0].number_input(T("Tamanho dos pontos", "Marker size"), 2, 30, key="sty_marker_size")
-            c[1].number_input(T("Espessura das linhas", "Line width"), 1, 10, key="sty_line_width")
+            c[0].number_input(("Marker size"), 2, 30, key="sty_marker_size")
+            c[1].number_input(("Line width"), 1, 10, key="sty_line_width")
 
         st.markdown(gd.text("chart_edit"))
 
 
-# Boot gates: recovery (inline) and language (dialog). Do NOT st.stop() before the
-# sidebar — it lives at the end of the script; stopping early hid the whole left menu.
+# Boot gate: draft recovery. Do NOT st.stop() before the sidebar is mounted —
+# it lives at the end of the script; stopping early hid the whole left menu.
 _boot_blocked = _render_recovery_gate()
-if not ss.lang_welcome_done:
-    _language_welcome()
-    _boot_blocked = True
 
 st.title("DoE Studio")
-st.caption(T("Planejamento e análise de experimentos: fatoriais, Plackett-Burman, Box-Behnken, CCD, D-ótimo, "
-             "misturas, ANOVA, superfícies de resposta e otimização.",
-             "Design and analysis of experiments: factorials, Plackett-Burman, Box-Behnken, CCD, D-optimal, "
+st.caption(("Design and analysis of experiments: factorials, Plackett-Burman, Box-Behnken, CCD, D-optimal, "
              "mixtures, ANOVA, response surfaces and optimization."))
 st.divider()
 
 # Sidebar chrome is rendered after the tabs (see end of file) so Project Save uses
-# data already synced by the Data editor in the same run. Order: Language → Project →
+# data already synced by the Data editor in the same run. Order: Project →
 # Examples (collapsed) → Chart appearance (collapsed) → short workflow tip.
 
 if _boot_blocked:
     # Mount a minimal left rail here (full Project sidebar is defined only after the tabs).
     # Stopping without this was leaving a blank page with no sidebar and no visible dialog.
-    st.info(T(
-        "Conclua a janela de idioma ou a recuperação do rascunho para continuar.",
-        "Finish the language dialog or draft recovery to continue."))
+    st.info("Finish draft recovery to continue.")
     with st.sidebar:
-        st.selectbox("🌐 Idioma / Language", list(LANGS), format_func=LANGS.get, key="lang")
-        set_lang(ss.lang if ss.lang in LANGS else "pt")
-        if ss.get("_prefs_lang_saved") != ss.lang:
-            ss["_prefs_lang_saved"] = ss.lang
-            sp.update_prefs(lang=ss.lang)
-        st.caption(T(
-            "Menu completo do projeto aparece após Continuar.",
-            "Full project menu appears after you continue."))
+        st.caption("The full project menu appears after you continue.")
     st.stop()
 
 tab_plan, tab_data, tab_an, tab_opt, tab_rob, tab_help, tab_about = st.tabs(
-    [T("1. Planejamento", "1. Design"), T("2. Dados", "2. Data"), T("3. Análise", "3. Analysis"),
-     T("4. Otimização", "4. Optimization"),
-     T("5. Robustez e espaço de projeto", "5. Robustness & Design Space"),
-     T("📖 Guia", "📖 Guide"),
-     T("ℹ️ Sobre", "ℹ️ About")])
+    [("1. Design"), ("2. Data"), ("3. Analysis"),
+     ("4. Optimization"),
+     ("5. Robustness & Design Space"),
+     ("📖 Guide"),
+     ("ℹ️ About")])
 
 
 # --------------------------------------------------------------------------- #
@@ -1344,57 +1269,50 @@ def preview_and_commit(build, factors, responses) -> None:
         return
     preview = localize_types(preview)
     _plan_section(
-        T("4. Prévia e confirmação", "4. Preview and confirm"),
-        T("Revise a matriz gerada. Confirme para enviar à aba Dados, ou baixe a planilha do laboratório.",
-          "Review the generated matrix. Confirm to send it to the Data tab, or download the lab spreadsheet."))
-    st.info(T(f"**{info.name}**: {info.n_runs} corridas.", f"**{info.name}**: {info.n_runs} runs."))
+        ("4. Preview and confirm"),
+        ("Review the generated matrix. Confirm to send it to the Data tab, or download the lab spreadsheet."))
+    st.info((f"**{info.name}**: {info.n_runs} runs."))
     for note in info.notes:
         st.warning(note)
     if info.alias:
-        with st.expander(T("Estrutura de confundimento (aliases)", "Alias structure"), expanded=False):
+        with st.expander(("Alias structure"), expanded=False):
             st.code("\n".join(info.alias))
             st.markdown(gd.text("alias"))
     st.dataframe(preview, column_config=labeled(preview), width="stretch", hide_index=True)
-    explain("design_table", T("O que significa cada coluna?", "What does each column mean?"))
-    with st.expander("📐 " + T("Avaliação do planejamento (poder, VIF, precisão das previsões)",
-                              "Design evaluation (power, VIF, prediction precision)"),
+    explain("design_table", ("What does each column mean?"))
+    with st.expander("📐 " + ("Design evaluation (power, VIF, prediction precision)"),
                      expanded=False):
         render_evaluation(preview, factors, f"plan_{info.kind}_{len(factors)}_{len(preview)}",
                           preview["Bloco"].astype(str).to_numpy() if "Bloco" in preview else None)
     b1, b2 = st.columns(2)
-    if b1.button(T("Usar este planejamento", "Use this design"), type="primary", width="stretch"):
+    if b1.button(("Use this design"), type="primary", width="stretch"):
         set_data(preview, factors, responses, info)
-        st.success(T("Planejamento criado. Vá para a aba **2. Dados** para digitar os resultados.",
-                     "Design created. Go to the **2. Data** tab to type the results."))
-    b2.download_button(T("Baixar planilha para o laboratório (Excel)", "Download lab spreadsheet (Excel)"),
+        st.success(("Design created. Go to the **2. Data** tab to type the results."))
+    b2.download_button(("Download lab spreadsheet (Excel)"),
                        workbook(preview, factors, responses, info, "Bloco" if "Bloco" in preview else None),
-                       T("planejamento.xlsx", "design.xlsx"), width="stretch")
+                       ("design.xlsx"), width="stretch")
 
 
 def common_options(errors: list[str], names: list[str]):
     # Stable keys: unkeyed widgets reset when conditional controls above appear/disappear.
-    _ensure_widget("plan_responses_input", T("Rendimento", "Yield"))
+    _ensure_widget("plan_responses_input", ("Yield"))
     _ensure_widget("plan_randomize", True)
     _ensure_widget("plan_seed", 1)
-    resp_text = st.text_input(T("Respostas (separadas por vírgula)", "Responses (comma separated)"),
+    resp_text = st.text_input(("Responses (comma separated)"),
                               key="plan_responses_input",
-                              help=T("O que você vai medir em cada corrida (ex.: Rendimento, Pureza, Custo).",
-                                     "What you will measure in each run (e.g. Yield, Purity, Cost)."))
+                              help=("What you will measure in each run (e.g. Yield, Purity, Cost)."))
     cr = st.columns(2)
-    randomize = cr[0].checkbox(T("Aleatorizar ordem", "Randomize run order"),
+    randomize = cr[0].checkbox(("Randomize run order"),
                                key="plan_randomize",
-                               help=T("Recomendado: evita que efeitos do tempo se confundam com os fatores.",
-                                      "Recommended: keeps time effects from being confused with the factors."))
-    seed = int(cr[1].number_input(T("Semente", "Seed"), 0, 10 ** 6, key="plan_seed",
+                               help=("Recommended: keeps time effects from being confused with the factors."))
+    seed = int(cr[1].number_input(("Seed"), 0, 10 ** 6, key="plan_seed",
                                   disabled=not randomize,
-                                  help=T("Mesma semente = mesma ordem aleatória (reprodutível).",
-                                         "Same seed = same random order (reproducible).")))
+                                  help=("Same seed = same random order (reproducible).")))
     responses = [r.strip() for r in resp_text.split(",") if r.strip()]
     if not responses:
-        errors.append(T("Informe pelo menos uma resposta.", "Type at least one response."))
+        errors.append(("Type at least one response."))
     if set(responses) & set(names):
-        errors.append(T("Respostas e fatores não podem ter o mesmo nome.",
-                        "Responses and factors cannot have the same name."))
+        errors.append(("Responses and factors cannot have the same name."))
     return responses, randomize, seed
 
 
@@ -1403,15 +1321,13 @@ def dopt_options(factors, orders: dict, default: str | None = None) -> dict:
     order_key = f"dopt_order_{keys[-1]}"
     if order_key not in ss:
         ss[order_key] = default if default in keys else keys[min(2, len(keys) - 1)]
-    order = st.selectbox(T("Modelo que o planejamento deve estimar", "Model the design must estimate"), keys,
+    order = st.selectbox(("Model the design must estimate"), keys,
                          format_func=lambda o: tr(orders[o]), key=order_key)
     p = n_coefs(factors, order)
     c = st.columns(4)
     _ensure_widget("dopt_blocks", 1)
-    n_blocks = int(c[3].number_input(T("Blocos", "Blocks"), 1, 10, key="dopt_blocks",
-                                     help=T("Dias, lotes ou equipamentos. As corridas são escolhidas já considerando "
-                                            "o efeito de bloco (cada bloco adiciona 1 coeficiente).",
-                                            "Days, lots or equipment. The runs are chosen accounting for the block "
+    n_blocks = int(c[3].number_input(("Blocks"), 1, 10, key="dopt_blocks",
+                                     help=("Days, lots or equipment. The runs are chosen accounting for the block "
                                             "effect (each block adds 1 coefficient).")))
     p_min = p + n_blocks - 1
     n_key = f"dopt_n_{order}_{p_min}"
@@ -1419,37 +1335,30 @@ def dopt_options(factors, orders: dict, default: str | None = None) -> dict:
     # Keep value within the legal range when the minimum rises (more blocks / larger model).
     if ss[n_key] < p_min:
         ss[n_key] = p_min
-    n_model = int(c[0].number_input(T("Pontos do modelo", "Model points"), p_min, 10 * p_min, key=n_key,
-                                    help=T(f"Mínimo = {p_min} (coeficientes do modelo"
-                                           + (" + blocos)." if n_blocks > 1 else ")."),
-                                           f"Minimum = {p_min} (model coefficients"
+    n_model = int(c[0].number_input(("Model points"), p_min, 10 * p_min, key=n_key,
+                                    help=(f"Minimum = {p_min} (model coefficients"
                                            + (" + blocks)." if n_blocks > 1 else ")."))))
     _ensure_widget("dopt_lof", 5)
     _ensure_widget("dopt_rep", 5)
-    n_lof = int(c[1].number_input(T("Pontos p/ falta de ajuste", "Lack-of-fit points"), 0, 50, key="dopt_lof",
-                                  help=T("Pontos extras espalhados pela região, para testar se o modelo é adequado.",
-                                         "Extra points spread over the region, to test whether the model is "
+    n_lof = int(c[1].number_input(("Lack-of-fit points"), 0, 50, key="dopt_lof",
+                                  help=("Extra points spread over the region, to test whether the model is "
                                          "adequate.")))
-    n_rep = int(c[2].number_input(T("Réplicas", "Replicates"), 0, 50, key="dopt_rep",
-                                  help=T("Repetições dos pontos mais influentes, para estimar o erro puro.",
-                                         "Repeats of the most influential points, to estimate pure error.")))
+    n_rep = int(c[2].number_input(("Replicates"), 0, 50, key="dopt_rep",
+                                  help=("Repeats of the most influential points, to estimate pure error.")))
     return dict(order=order, n_model=n_model, n_lof=n_lof, n_rep=n_rep, n_blocks=n_blocks)
 
 
 def constraints_box(placeholder: str) -> list[str]:
-    cons = st.text_area(T("Restrições (opcional, uma por linha)", "Constraints (optional, one per line)"),
+    cons = st.text_area(("Constraints (optional, one per line)"),
                         key="dopt_cons", placeholder=placeholder,
-                        help=T("Use os nomes dos fatores/componentes, números, + - * / e <= ou >=. Unidades reais.",
-                               "Use the factor/component names, numbers, + - * / and <= or >=. Actual units."))
+                        help=("Use the factor/component names, numbers, + - * / and <= or >=. Actual units."))
     return [c for c in cons.splitlines() if c.strip()]
 
 
 def render_process_planning() -> None:
     _plan_section(
-        T("2. Fatores", "2. Factors"),
-        T("Numérico: mínimo (−1) e máximo (+1). Categórico: níveis separados por ponto e vírgula (ex.: A; B; C). "
-          "Use os botões abaixo da tabela para adicionar ou remover fatores.",
-          "Numeric: low (−1) and high (+1). Categorical: levels separated by semicolons (e.g. A; B; C). "
+        ("2. Factors"),
+        ("Numeric: low (−1) and high (+1). Categorical: levels separated by semicolons (e.g. A; B; C). "
           "Use the buttons below the table to add or remove factors."))
     fac_key = f"factors_editor_{ss.factors_version}"
     fdf = _fixed_data_editor(
@@ -1459,19 +1368,18 @@ def render_process_planning() -> None:
             "Tipo": kind_column(KIND_OPTIONS[:2], required=True, default="Numérico"),
             "Mínimo (-1)": st.column_config.NumberColumn(format="%.6g"),
             "Máximo (+1)": st.column_config.NumberColumn(format="%.6g"),
-            "Níveis (categóricos)": st.column_config.TextColumn(help=T("Só para fatores categóricos: A; B; C",
-                                                                       "Categorical factors only: A; B; C")),
+            "Níveis (categóricos)": st.column_config.TextColumn(help=("Categorical factors only: A; B; C")),
         }),
     )
     _df_row_controls(
         "factors_df",
-        add_label=T("Adicionar fator", "Add factor"),
-        remove_label=T("Remover último fator", "Remove last factor"),
+        add_label=("Add factor"),
+        remove_label=("Remove last factor"),
         defaults={"Tipo": "Numérico"},
         min_rows=1,
         editor_key=fac_key,
     )
-    explain("factors", T("Como preencher os fatores?", "How do I fill in the factors?"))
+    explain("factors", ("How do I fill in the factors?"))
     errors: list[str] = []
     try:
         factors = ds.frame_to_factors(fdf)
@@ -1482,32 +1390,30 @@ def render_process_planning() -> None:
     k = len(factors)
     num = [f for f in factors if not f.is_categorical]
     if k == 0 and not errors:
-        errors.append(T("Adicione pelo menos um fator.", "Add at least one factor."))
+        errors.append(("Add at least one factor."))
     if len(set(names)) != len(names):
-        errors.append(T("Os nomes dos fatores devem ser diferentes.", "Factor names must be different."))
+        errors.append(("Factor names must be different."))
     if any(n in META_COLS for n in names):
-        errors.append(T("Nome de fator reservado.", "Reserved factor name."))
+        errors.append(("Reserved factor name."))
 
     _plan_section(
-        T("3. Delineamento e opções", "3. Design and options"),
-        T("Escolha o tipo de planejamento e ajuste fração, blocos, pontos centrais, D-ótimo etc.",
-          "Choose the design type and set fraction, blocks, center points, D-optimal options, etc."))
+        ("3. Design and options"),
+        ("Choose the design type and set fraction, blocks, center points, D-optimal options, etc."))
     c1, c2 = st.columns([1, 1])
     with c1:
-        st.markdown("**" + T("Tipo de planejamento", "Design type") + "**")
+        st.markdown("**" + ("Design type") + "**")
         _ensure_widget("process_design_kind", list(ds.DESIGN_TYPES)[0])
-        kind = st.selectbox(T("Planejamento", "Design"), list(ds.DESIGN_TYPES),
+        kind = st.selectbox(("Design"), list(ds.DESIGN_TYPES),
                             format_func=lambda v: tr(ds.DESIGN_TYPES[v]), label_visibility="collapsed",
                             key="process_design_kind")
-        with st.expander(T("Qual planejamento escolher?", "Which design should I choose?"), expanded=False):
+        with st.expander(("Which design should I choose?"), expanded=False):
             st.markdown(gd.text("design_choice"))
 
     opts: dict = {}
     with c2:
-        st.markdown("**" + T("Opções", "Options") + "**")
+        st.markdown("**" + ("Options") + "**")
         if kind == "fullgen":
-            st.caption(T("Número de níveis de cada fator numérico (igualmente espaçados entre mínimo e máximo).",
-                         "Number of levels of each numeric factor (equally spaced between low and high)."))
+            st.caption(("Number of levels of each numeric factor (equally spaced between low and high)."))
             lc = st.columns(max(1, min(k, 4)))
             opts["levels"] = []
             for i, f in enumerate(factors):
@@ -1525,33 +1431,26 @@ def render_process_planning() -> None:
         if kind == "frac":
             options = ds.fractional_options(k)
             if not options:
-                errors.append(T("Fatorial fracionado disponível para 3 a 10 fatores.",
-                                "Fractional factorial is available for 3 to 10 factors."))
+                errors.append(("Fractional factorial is available for 3 to 10 factors."))
             else:
                 roman = {3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII"}
-                p = st.selectbox(T("Fração", "Fraction"), options, key=f"frac_p_{k}",
-                                 format_func=lambda o: T(
-                    f"2^({k}-{o[0]}) = {o[1]} corridas, resolução {roman.get(o[2], o[2])}",
-                    f"2^({k}-{o[0]}) = {o[1]} runs, resolution {roman.get(o[2], o[2])}"))
+                p = st.selectbox(("Fraction"), options, key=f"frac_p_{k}",
+                                 format_func=lambda o: (f"2^({k}-{o[0]}) = {o[1]} runs, resolution {roman.get(o[2], o[2])}"))
                 opts["fraction_p"] = p_frac = p[0]
         if kind == "pb" and not 2 <= k <= 23:
-            errors.append(T("Plackett-Burman disponível para 2 a 23 fatores.",
-                            "Plackett-Burman is available for 2 to 23 factors."))
+            errors.append(("Plackett-Burman is available for 2 to 23 factors."))
         if kind == "bbd" and not 3 <= len(num) <= 10:
-            errors.append(T("Box-Behnken requer de 3 a 10 fatores numéricos.",
-                            "Box-Behnken needs 3 to 10 numeric factors."))
+            errors.append(("Box-Behnken needs 3 to 10 numeric factors."))
         if kind == "ccd":
             if not 2 <= len(num) <= 8:
-                errors.append(T("CCD disponível para 2 a 8 fatores numéricos.",
-                                "CCD is available for 2 to 8 numeric factors."))
+                errors.append(("CCD is available for 2 to 8 numeric factors."))
             _ensure_widget("ccd_type", list(ds.CCD_TYPES)[0])
-            opts["ccd_type"] = st.radio(T("Tipo de CCD", "CCD type"), list(ds.CCD_TYPES),
+            opts["ccd_type"] = st.radio(("CCD type"), list(ds.CCD_TYPES),
                                         format_func=lambda v: tr(ds.CCD_TYPES[v]), key="ccd_type")
         if kind == "dopt":
             if factors:
                 opts.update(dopt_options(factors, MODEL_ORDERS))
-            opts["constraints"] = constraints_box(T("Temperatura + 2*Tempo <= 150\nTempo >= 0.2*Temperatura",
-                                                    "Temperature + 2*Time <= 150\nTime >= 0.2*Temperature"))
+            opts["constraints"] = constraints_box(("Temperature + 2*Time <= 150\nTime >= 0.2*Temperature"))
         else:
             default_cp = {"bbd": 3, "ccd": 6 if len(num) > 2 else 5}.get(kind, 0)
             cc = st.columns(2)
@@ -1559,33 +1458,25 @@ def render_process_planning() -> None:
             _ensure_widget(cp_key, default_cp)
             _ensure_widget(rep_key, 1)
             opts["center_points"] = int(cc[0].number_input(
-                T("Pontos centrais", "Center points"), 0, 30, key=cp_key, disabled=not num,
-                help=T("Repetições no centro: estimam o erro puro e testam curvatura.",
-                       "Repeats at the center: estimate pure error and test curvature.")))
+                ("Center points"), 0, 30, key=cp_key, disabled=not num,
+                help=("Repeats at the center: estimate pure error and test curvature.")))
             opts["replicates"] = int(cc[1].number_input(
-                T("Réplicas do planejamento", "Design replicates"), 1, 10, key=rep_key,
-                help=T("Repete todas as corridas (exceto pontos centrais).",
-                       "Repeats every run (except center points).")))
+                ("Design replicates"), 1, 10, key=rep_key,
+                help=("Repeats every run (except center points).")))
             bo = ds.block_options(kind, len(num) if kind in ("ccd", "bbd") else k, p_frac)
             bc = st.columns(2)
             if len(bo) > 1:
                 opts["n_blocks"] = bc[0].selectbox(
-                    T("Blocos", "Blocks"), bo, key=f"blocks_{kind}",
-                    help=T("Fatoriais: blocos por confundimento de interações de ordem alta. "
-                           "CCD: parte fatorial e pontos axiais em blocos separados. "
-                           "Box-Behnken: blocos ortogonais quando o número de fatores permite "
-                           "(4 fatores → 3 blocos; 5 fatores → 2 blocos).",
-                           "Factorials: blocks by confounding high-order interactions. "
+                    ("Blocks"), bo, key=f"blocks_{kind}",
+                    help=("Factorials: blocks by confounding high-order interactions. "
                            "CCD: factorial part and axial points in separate blocks. "
                            "Box-Behnken: orthogonal blocks when the factor count allows it "
                            "(4 factors → 3 blocks; 5 factors → 2 blocks)."))
             elif kind == "bbd" and len(num) == 3:
-                bc[0].caption(T("Box-Behnken com 3 fatores não admite blocos ortogonais. "
-                                "Com réplicas > 1, marque «Cada réplica é um bloco».",
-                                "Box-Behnken with 3 factors cannot be orthogonally blocked. "
+                bc[0].caption(("Box-Behnken with 3 factors cannot be orthogonally blocked. "
                                 "With replicates > 1, tick “Each replicate is a block”."))
             if opts["replicates"] > 1:
-                opts["blocks_by_replicate"] = bc[1].checkbox(T("Cada réplica é um bloco", "Each replicate is a block"),
+                opts["blocks_by_replicate"] = bc[1].checkbox(("Each replicate is a block"),
                                                              key=f"rep_blk_{kind}")
         responses, randomize, seed = common_options(errors, names)
 
@@ -1604,13 +1495,10 @@ def render_process_planning() -> None:
 
 def render_mixture_planning() -> None:
     _plan_section(
-        T("2. Componentes e fatores", "2. Components and factors"),
-        T("Defina os componentes da mistura e, se houver, fatores de processo (temperatura, cura, etc.).",
-          "Define the mixture components and, if any, process factors (temperature, cure, etc.)."))
-    st.markdown("**" + T("Componentes da mistura", "Mixture components") + "**")
-    st.caption(T("Mínimo e máximo nas mesmas unidades do total (ex.: % ou g). "
-                 "Use os botões abaixo para adicionar ou remover componentes.",
-                 "Minimum and maximum in the same units as the total (e.g. % or g). "
+        ("2. Components and factors"),
+        ("Define the mixture components and, if any, process factors (temperature, cure, etc.)."))
+    st.markdown("**" + ("Mixture components") + "**")
+    st.caption(("Minimum and maximum in the same units as the total (e.g. % or g). "
                  "Use the buttons below to add or remove components."))
     mix_key = f"mix_editor_{ss.factors_version}"
     mdf = _fixed_data_editor(
@@ -1623,8 +1511,8 @@ def render_mixture_planning() -> None:
     )
     _df_row_controls(
         "mix_df",
-        add_label=T("Adicionar componente", "Add component"),
-        remove_label=T("Remover último componente", "Remove last component"),
+        add_label=("Add component"),
+        remove_label=("Remove last component"),
         defaults={"Mínimo": 0.0, "Máximo": 100.0},
         min_rows=2,
         editor_key=mix_key,
@@ -1632,11 +1520,10 @@ def render_mixture_planning() -> None:
     tc = st.columns(2)
     _ensure_widget("mix_total", 100.0)
     _ensure_widget("mix_unit", "%")
-    total = tc[0].number_input(T("Total da mistura", "Mixture total"), 0.0001, 1e9, format="%.6g",
+    total = tc[0].number_input(("Mixture total"), 0.0001, 1e9, format="%.6g",
                                key="mix_total",
-                               help=T("Ex.: 100 (%), 1 (fração) ou a massa total em gramas.",
-                                      "E.g. 100 (%), 1 (fraction) or the total mass in grams."))
-    unit = tc[1].text_input(T("Unidade", "Unit"), key="mix_unit")
+                               help=("E.g. 100 (%), 1 (fraction) or the total mass in grams."))
+    unit = tc[1].text_input(("Unit"), key="mix_unit")
     errors: list[str] = []
     m = mdf.dropna(subset=["Nome"])
     m = m[m["Nome"].astype(str).str.strip() != ""]
@@ -1647,9 +1534,8 @@ def render_mixture_planning() -> None:
     except ValueError as exc:
         errors.append(str(exc))
 
-    st.markdown("**" + T("Fatores de processo (opcional)", "Process factors (optional)") + "**")
-    st.caption(T("Variáveis fora da formulação (ex.: temperatura). Deixe vazio para só mistura.",
-                 "Variables outside the formulation (e.g. temperature). Leave empty for mixture-only."))
+    st.markdown("**" + ("Process factors (optional)") + "**")
+    st.caption(("Variables outside the formulation (e.g. temperature). Leave empty for mixture-only."))
     mixproc_key = f"mixproc_editor_{ss.factors_version}"
     pdf = _fixed_data_editor(
         "mixproc_df", key=mixproc_key,
@@ -1658,14 +1544,13 @@ def render_mixture_planning() -> None:
             "Tipo": kind_column(KIND_OPTIONS[:2], default="Numérico"),
             "Mínimo (-1)": st.column_config.NumberColumn(format="%.6g"),
             "Máximo (+1)": st.column_config.NumberColumn(format="%.6g"),
-            "Níveis (categóricos)": st.column_config.TextColumn(help=T("Só para fatores categóricos: A; B; C",
-                                                                       "Categorical factors only: A; B; C")),
+            "Níveis (categóricos)": st.column_config.TextColumn(help=("Categorical factors only: A; B; C")),
         }),
     )
     _df_row_controls(
         "mixproc_df",
-        add_label=T("Adicionar fator de processo", "Add process factor"),
-        remove_label=T("Remover último fator", "Remove last factor"),
+        add_label=("Add process factor"),
+        remove_label=("Remove last factor"),
         defaults={"Tipo": "Numérico"},
         min_rows=0,
         editor_key=mixproc_key,
@@ -1679,51 +1564,46 @@ def render_mixture_planning() -> None:
     combined = bool(mix_f) and bool(proc_f)
     names = [f.name for f in factors]
     if len(set(names)) != len(names):
-        errors.append(T("Os nomes dos componentes e fatores devem ser diferentes.",
-                        "Component and factor names must be different."))
+        errors.append(("Component and factor names must be different."))
     if any(n in META_COLS for n in names):
-        errors.append(T("Nome de fator reservado.", "Reserved factor name."))
+        errors.append(("Reserved factor name."))
 
     _plan_section(
-        T("3. Delineamento e opções", "3. Design and options"),
-        T("Lattice, centroide simplex ou D-ótimo / vértices extremos, com as opções do tipo escolhido.",
-          "Lattice, simplex centroid or D-optimal / extreme vertices, with options for the chosen type."))
+        ("3. Design and options"),
+        ("Lattice, simplex centroid or D-optimal / extreme vertices, with options for the chosen type."))
     c1, c2 = st.columns(2)
     with c1:
-        st.markdown("**" + T("Tipo de planejamento", "Design type") + "**")
+        st.markdown("**" + ("Design type") + "**")
         _ensure_widget("mixture_design_kind", list(mx.MIXTURE_DESIGNS)[0])
-        kind = st.selectbox(T("Planejamento de mistura", "Mixture design"), list(mx.MIXTURE_DESIGNS),
+        kind = st.selectbox(("Mixture design"), list(mx.MIXTURE_DESIGNS),
                             key="mixture_design_kind",
                             format_func=lambda v: tr(mx.MIXTURE_DESIGNS[v]), label_visibility="collapsed")
         if mix_f and mx.is_constrained(mix_f) and kind != "dopt":
-            st.warning(T("Algum máximo restringe a região: use **D-ótimo / vértices extremos**.",
-                         "An upper bound constrains the region: use **D-optimal / extreme vertices**."))
-        with st.expander(T("Qual planejamento de mistura escolher?", "Which mixture design should I choose?"),
+            st.warning(("An upper bound constrains the region: use **D-optimal / extreme vertices**."))
+        with st.expander(("Which mixture design should I choose?"),
                          expanded=False):
             st.markdown(gd.text("mixture_choice"))
     opts: dict = {}
     with c2:
-        st.markdown("**" + T("Opções", "Options") + "**")
+        st.markdown("**" + ("Options") + "**")
         if kind == "lattice":
             _ensure_widget("mix_lattice_degree", 2)
-            opts["degree"] = int(st.selectbox(T("Grau do lattice (m)", "Lattice degree (m)"), [2, 3, 4],
+            opts["degree"] = int(st.selectbox(("Lattice degree (m)"), [2, 3, 4],
                                               key="mix_lattice_degree"))
         if kind in ("lattice", "centroid"):
             _ensure_widget("mix_augment", True)
-            opts["augment"] = st.checkbox(T("Aumentar com pontos axiais e centroide",
-                                            "Augment with axial points and centroid"), key="mix_augment")
+            opts["augment"] = st.checkbox(("Augment with axial points and centroid"), key="mix_augment")
             if combined:
                 _ensure_widget("mix_proc_lv", 2)
                 opts["process_levels"] = int(st.radio(
-                    T("Níveis dos fatores de processo numéricos", "Levels of the numeric process factors"), [2, 3],
+                    ("Levels of the numeric process factors"), [2, 3],
                     horizontal=True, key="mix_proc_lv",
-                    help=T("2 níveis estimam efeitos lineares do processo; 3 níveis permitem curvatura.",
-                           "2 levels estimate linear process effects; 3 levels allow curvature.")))
+                    help=("2 levels estimate linear process effects; 3 levels allow curvature.")))
             rc = st.columns(2)
             _ensure_widget("mix_reps", 1)
-            opts["replicates"] = int(rc[0].number_input(T("Réplicas", "Replicates"), 1, 10, key="mix_reps"))
+            opts["replicates"] = int(rc[0].number_input(("Replicates"), 1, 10, key="mix_reps"))
             if opts["replicates"] > 1:
-                opts["blocks_by_replicate"] = rc[1].checkbox(T("Cada réplica é um bloco", "Each replicate is a block"),
+                opts["blocks_by_replicate"] = rc[1].checkbox(("Each replicate is a block"),
                                                              key="mix_rep_blk")
         if kind == "dopt" and mix_f:
             opts.update(dopt_options(factors, orders_for(factors), "quadratic+linear" if combined else None))
@@ -1741,14 +1621,12 @@ def render_mixture_planning() -> None:
 
 with tab_plan:
     _plan_section(
-        T("1. Tipo de experimento", "1. Experiment type"),
-        T("Processo: fatores independentes. Mistura: componentes que somam um total fixo.",
-          "Process: independent factors. Mixture: components that add up to a fixed total."))
-    exp = st.radio(T("Tipo de experimento", "Experiment type"), ["Processo", "Mistura"], horizontal=True,
+        ("1. Experiment type"),
+        ("Process: independent factors. Mixture: components that add up to a fixed total."))
+    exp = st.radio(("Experiment type"), ["Processo", "Mistura"], horizontal=True,
                    key="exp_type",
-                   format_func={"Processo": T("Processo (fatores independentes)", "Process (independent factors)"),
-                                "Mistura": T("Mistura (componentes somam um total fixo)",
-                                             "Mixture (components add up to a fixed total)")}.get,
+                   format_func={"Processo": ("Process (independent factors)"),
+                                "Mistura": ("Mixture (components add up to a fixed total)")}.get,
                    label_visibility="collapsed")
     if exp == "Processo":
         render_process_planning()
@@ -1762,15 +1640,15 @@ with tab_plan:
 def column_config_ui() -> None:
     cols = [c for c in ss.base_data.columns if c not in META_COLS]
     numeric = [c for c in cols if pd.api.types.is_numeric_dtype(ss.base_data[c])]
-    fac_sel = st.multiselect(T("Colunas que são fatores / componentes", "Columns that are factors / components"),
+    fac_sel = st.multiselect(("Columns that are factors / components"),
                              cols, default=[f.name for f in ss.factors if f.name in cols])
-    resp_sel = st.multiselect(T("Colunas que são respostas", "Columns that are responses"),
+    resp_sel = st.multiselect(("Columns that are responses"),
                               [c for c in numeric if c not in fac_sel],
                               default=[r for r in ss.responses if r in numeric and r not in fac_sel])
     blk_opts = [NO_BLOCK] + [c for c in ss.base_data.columns if c not in fac_sel and c not in resp_sel]
-    blk = st.selectbox(T("Coluna de blocos", "Block column"), blk_opts,
+    blk = st.selectbox(("Block column"), blk_opts,
                        index=blk_opts.index(ss.block_col) if ss.block_col in blk_opts else 0,
-                       format_func=lambda v: T("(nenhuma)", "(none)") if v == NO_BLOCK else tr(v))
+                       format_func=lambda v: ("(none)") if v == NO_BLOCK else tr(v))
     known = {f.name: f for f in ss.factors}
 
     def kind_of(c):
@@ -1810,10 +1688,7 @@ def column_config_ui() -> None:
         ss["_ranges_sig"] = fac_sig
         ss["_ranges_df"] = _ranges_factory()
     rng_df = _session_df("_ranges_df", _ranges_factory)
-    st.caption(T("Tipo **Numérico**: mínimo/máximo são os níveis -1/+1 usados para codificar (em CCD circunscrito, "
-                 "use os níveis fatoriais). **Categórico**: níveis separados por ponto e vírgula. **Mistura**: "
-                 "componentes que somam um total fixo; mínimo/máximo são os limites de cada componente.",
-                 "**Numeric**: low/high are the -1/+1 levels used for coding (in a circumscribed CCD, use the "
+    st.caption(("**Numeric**: low/high are the -1/+1 levels used for coding (in a circumscribed CCD, use the "
                  "factorial levels). **Categorical**: levels separated by semicolons. **Mixture**: components that "
                  "add up to a fixed total; low/high are the limits of each component."))
     rng_ed = st.data_editor(
@@ -1825,8 +1700,8 @@ def column_config_ui() -> None:
     if mix_rows:
         sums = ss.base_data[mix_rows].apply(pd.to_numeric, errors="coerce").sum(axis=1)
         default_total = float(ds.mixture_total(ss.factors)) if ds.is_mixture(ss.factors) else float(sums.median())
-        total = st.number_input(T("Total da mistura", "Mixture total"), 0.0001, 1e9, default_total, format="%.6g")
-    if st.button(T("Aplicar configuração", "Apply settings"), type="primary"):
+        total = st.number_input(("Mixture total"), 0.0001, 1e9, default_total, format="%.6g")
+    if st.button(("Apply settings"), type="primary"):
         try:
             new_f = ds.frame_to_all_factors(rng_ed, total)
             base = ss.base_data.copy()
@@ -1858,14 +1733,11 @@ def render_augment() -> None:
     except ValueError as exc:
         st.error(str(exc))
         return
-    st.markdown(T("Use quando os resultados mostram que o planejamento não basta: curvatura (falta de ajuste "
-                  "significativa), efeitos confundidos ou pouca precisão. As corridas já feitas são mantidas e as "
-                  "novas aparecem no fim da tabela, com respostas em branco.",
-                  "Use it when the results show that the design is not enough: curvature (significant lack of fit), "
+    st.markdown(("Use it when the results show that the design is not enough: curvature (significant lack of fit), "
                   "aliased effects or low precision. The runs already made are kept and the new ones appear at the "
                   "end of the table, with empty responses."))
     explain("augment")
-    method = st.selectbox(T("Método de aumento", "Augmentation method"), ag.methods_for(factors),
+    method = st.selectbox(("Augmentation method"), ag.methods_for(factors),
                           format_func=lambda v: tr(ag.AUGMENT_METHODS[v]), key="aug_method")
     opts: dict = {}
     if method == "dopt":
@@ -1874,7 +1746,7 @@ def render_augment() -> None:
         _ensure_widget("aug_order", default_rich_order(factors) if default_rich_order(factors) in keys else keys[0])
         if ss.aug_order not in keys:
             ss.aug_order = keys[0]
-        order = st.selectbox(T("Modelo que você quer conseguir estimar", "Model you want to be able to estimate"),
+        order = st.selectbox(("Model you want to be able to estimate"),
                              keys, format_func=lambda o: tr(orders[o]), key="aug_order")
         p = n_coefs(factors, order)
         F0 = model_matrix(Xc, candidate_terms(factors, order), factors, uses_intercept(factors))[0]
@@ -1890,53 +1762,46 @@ def render_augment() -> None:
                 ss[n_key] = suggested
         else:
             ss[n_key] = suggested
-        opts["n_new"] = int(st.number_input(T("Número de novas corridas", "Number of new runs"), 1, n_max,
+        opts["n_new"] = int(st.number_input(("Number of new runs"), 1, n_max,
                                             key=n_key))
-        st.caption(T(f"O modelo tem {p} coeficientes e as corridas atuais permitem estimar {r0}. Sugestão: "
-                     f"{suggested} corridas (algumas a mais que o mínimo dão graus de liberdade para o erro).",
-                     f"The model has {p} coefficients and the current runs can estimate {r0}. Suggestion: "
+        st.caption((f"The model has {p} coefficients and the current runs can estimate {r0}. Suggestion: "
                      f"{suggested} runs (a few more than the minimum give degrees of freedom for error)."))
         opts["order"] = order
-        cons = st.text_area(T("Restrições (opcional, uma por linha)", "Constraints (optional, one per line)"),
-                            key="aug_cons", help=T("Mesmo formato do planejamento D-ótimo, em unidades reais.",
-                                                   "Same format as the D-optimal design, in actual units."))
+        cons = st.text_area(("Constraints (optional, one per line)"),
+                            key="aug_cons", help=("Same format as the D-optimal design, in actual units."))
         opts["constraints"] = [c for c in cons.splitlines() if c.strip()]
     elif method == "axial":
         _ensure_widget("aug_alpha", "face")
         opts["alpha"] = st.radio(
-            T("Distância dos pontos axiais", "Axial distance"), ["face", "rotatable"], horizontal=True, key="aug_alpha",
-            format_func={"face": T("Face centrada (alpha = 1, dentro dos limites)",
-                                   "Face-centered (alpha = 1, inside the limits)"),
-                         "rotatable": T("Rotacionável (fora dos limites)", "Rotatable (outside the limits)")}.get)
+            ("Axial distance"), ["face", "rotatable"], horizontal=True, key="aug_alpha",
+            format_func={"face": ("Face-centered (alpha = 1, inside the limits)"),
+                         "rotatable": ("Rotatable (outside the limits)")}.get)
         _ensure_widget("aug_cp", 2)
         if ss.aug_cp < 0 or ss.aug_cp > 20:
             ss.aug_cp = 2
-        opts["n_center"] = int(st.number_input(T("Pontos centrais adicionais", "Additional center points"), 0, 20,
+        opts["n_center"] = int(st.number_input(("Additional center points"), 0, 20,
                                                key="aug_cp"))
     elif method == "foldover":
         fold_opts = [None] + [i for i, f in enumerate(factors)
                               if f.kind == ds.NUMERIC or (f.is_categorical and len(f.levels) == 2)]
         if "aug_fold" in ss and ss.aug_fold not in fold_opts:
             del ss["aug_fold"]
-        opts["fold"] = st.selectbox(T("Espelhar", "Mirror"), fold_opts, key="aug_fold", format_func=lambda i: (
-            T("Todos os fatores (fold-over completo)", "All factors (full fold-over)") if i is None
-            else T(f"Apenas {factors[i].name}", f"Only {factors[i].name}")))
+        opts["fold"] = st.selectbox(("Mirror"), fold_opts, key="aug_fold", format_func=lambda i: (
+            ("All factors (full fold-over)") if i is None
+            else (f"Only {factors[i].name}")))
     elif method == "center":
         _ensure_widget("aug_nc", 3)
         if ss.aug_nc < 1 or ss.aug_nc > 20:
             ss.aug_nc = 3
-        opts["n_center"] = int(st.number_input(T("Número de pontos por combinação categórica",
-                                                 "Number of points per categorical combination"), 1, 20,
+        opts["n_center"] = int(st.number_input(("Number of points per categorical combination"), 1, 20,
                                                key="aug_nc"))
     _ensure_widget("aug_block", True)
-    new_block = st.checkbox(T("Novas corridas em um novo bloco", "New runs in a new block"), key="aug_block",
-                            help=T("Recomendado: corridas feitas em outro momento podem ter um deslocamento (dia, "
-                                   "lote de matéria-prima). O bloco remove esse efeito da análise.",
-                                   "Recommended: runs made at another time may be shifted (day, raw-material lot). "
+    new_block = st.checkbox(("New runs in a new block"), key="aug_block",
+                            help=("Recommended: runs made at another time may be shifted (day, raw-material lot). "
                                    "The block removes this effect from the analysis."))
     # aug_go is not written into project files (see doe.project._UI_STATE_SKIP_KEYS).
     # Clearing it before the widget is created also drops a real click.
-    if st.button(T("Gerar novas corridas", "Generate new runs"), key="aug_go"):
+    if st.button(("Generate new runs"), key="aug_go"):
         try:
             blocks = d.loc[valid, ss.block_col].astype(str).to_numpy() if ss.block_col else None
             X, types, notes = ag.augment(method, Xc, factors, blocks=blocks, new_block=new_block, seed=len(d), **opts)
@@ -1953,15 +1818,14 @@ def render_augment() -> None:
         st.info(note)
     prev = ds.coded_to_frame(X, factors)
     prev.insert(0, "Tipo de Ponto", types)
-    st.markdown(T(f"**{len(X)} novas corridas**", f"**{len(X)} new runs**")
-                + (T(" (novo bloco)", " (new block)") if nb else ""))
+    st.markdown((f"**{len(X)} new runs**")
+                + ((" (new block)") if nb else ""))
     st.dataframe(prev, column_config=labeled(prev), width="stretch", hide_index=True)
-    if st.button(T("Adicionar ao planejamento", "Add to the design"), type="primary", key="aug_add"):
+    if st.button(("Add to the design"), type="primary", key="aug_add"):
         out, bcol = ag.append_runs(ss.data, X, types, factors, ss.responses, ss.block_col, nb, seed=len(d))
         info = ss.design_info
         if info is not None:
-            info = ds.DesignInfo(info.kind, info.name + T(f" + {len(X)} corridas de aumento",
-                                                          f" + {len(X)} augmentation runs"),
+            info = ds.DesignInfo(info.kind, info.name + (f" + {len(X)} augmentation runs"),
                                  len(out), info.notes + notes, info.alias)
         set_data(out, factors, ss.responses, info, bcol)
         st.rerun()
@@ -1977,7 +1841,7 @@ def _apply_data_upload(up) -> None:
         ss.upload_id = (up.name, up.size)
         st.rerun()
     except Exception as exc:  # noqa: BLE001
-        st.error(T(f"Não foi possível ler o arquivo: {exc}", f"Could not read the file: {exc}"))
+        st.error((f"Could not read the file: {exc}"))
 
 
 def _data_matrix_summary(df: pd.DataFrame) -> None:
@@ -1987,36 +1851,33 @@ def _data_matrix_summary(df: pd.DataFrame) -> None:
     n_resp = len(resp_cols)
     n_empty = int(sum(int(df[r].isna().sum()) for r in resp_cols)) if resp_cols else 0
     m = st.columns(3)
-    m[0].metric(T("Corridas", "Runs"), n_runs)
-    m[1].metric(T("Respostas", "Responses"), n_resp)
-    m[2].metric(T("Células de resposta vazias", "Empty response cells"), n_empty)
+    m[0].metric(("Runs"), n_runs)
+    m[1].metric(("Responses"), n_resp)
+    m[2].metric(("Empty response cells"), n_empty)
     if resp_cols:
         st.caption(
-            T("Por resposta (preenchidas / corridas): ", "Per response (filled / runs): ")
+            ("Per response (filled / runs): ")
             + " | ".join(f"{r}: {int(df[r].notna().sum())}/{n_runs}" for r in resp_cols))
 
 
 def _data_import_config_panel(*, expanded: bool) -> None:
     """Import, column roles and add-response — collapsed when the matrix is already configured."""
-    with st.expander("📥 " + T("Importar e configurar", "Import and configure"), expanded=expanded):
-        st.caption(T("Importe Excel/CSV, ajuste fatores/respostas/blocos ou adicione uma coluna de resposta.",
-                     "Import Excel/CSV, set factors/responses/blocks, or add a response column."))
+    with st.expander("📥 " + ("Import and configure"), expanded=expanded):
+        st.caption(("Import Excel/CSV, set factors/responses/blocks, or add a response column."))
         up = st.file_uploader(
-            T("Importar planilha (Excel gerado por aqui, ou qualquer Excel/CSV com fatores e "
-              "respostas em colunas)",
-              "Import spreadsheet (Excel generated here, or any Excel/CSV with factors and responses "
+            ("Import spreadsheet (Excel generated here, or any Excel/CSV with factors and responses "
               "in columns)"),
             type=["xlsx", "xls", "csv"], key="data_uploader")
         _apply_data_upload(up)
         if ss.base_data is not None:
-            st.markdown("**" + T("Configurar colunas", "Configure columns") + "**")
+            st.markdown("**" + ("Configure columns") + "**")
             column_config_ui()
-            st.markdown("**" + T("Adicionar coluna de resposta", "Add a response column") + "**")
+            st.markdown("**" + ("Add a response column") + "**")
             ac = st.columns([3, 1])
-            new_resp = ac[0].text_input(T("Nome da nova resposta", "Name of the new response"),
-                                        placeholder=T("ex.: Viscosidade", "e.g. Viscosity"),
+            new_resp = ac[0].text_input(("Name of the new response"),
+                                        placeholder=("e.g. Viscosity"),
                                         key="new_resp_name", label_visibility="collapsed")
-            if ac[1].button(T("Adicionar", "Add"), key="add_resp_btn") and new_resp.strip() \
+            if ac[1].button(("Add"), key="add_resp_btn") and new_resp.strip() \
                     and new_resp.strip() not in ss.data.columns:
                 base = ss.data.copy()
                 base[new_resp.strip()] = np.nan
@@ -2027,27 +1888,21 @@ def _data_import_config_panel(*, expanded: bool) -> None:
 with tab_data:
     if ss.base_data is None:
         _plan_section(
-            T("Dados experimentais", "Experimental data"),
-            T("Gere um planejamento na aba 1, importe uma planilha ou carregue um exemplo na barra lateral.",
-              "Generate a design in tab 1, import a spreadsheet or load an example from the sidebar."))
+            ("Experimental data"),
+            ("Generate a design in tab 1, import a spreadsheet or load an example from the sidebar."))
         up = st.file_uploader(
-            T("Importar planilha (Excel gerado por aqui, ou qualquer Excel/CSV com fatores e "
-              "respostas em colunas)",
-              "Import spreadsheet (Excel generated here, or any Excel/CSV with factors and responses "
+            ("Import spreadsheet (Excel generated here, or any Excel/CSV with factors and responses "
               "in columns)"),
             type=["xlsx", "xls", "csv"], key="data_uploader")
         _apply_data_upload(up)
-        st.info(T("Ainda não há matriz de dados nesta sessão.",
-                  "There is no data matrix in this session yet."))
+        st.info(("There is no data matrix in this session yet."))
     else:
         need_config = not ss.factors or not ss.responses
         _data_import_config_panel(expanded=need_config)
 
         _plan_section(
-            T("Matriz experimental", "Experimental matrix"),
-            T("Digite ou cole (Ctrl+V) os resultados nas colunas de resposta. "
-              "Corridas com resposta vazia são ignoradas na análise.",
-              "Type or paste (Ctrl+V) results into the response columns. "
+            ("Experimental matrix"),
+            ("Type or paste (Ctrl+V) results into the response columns. "
               "Runs with an empty response are skipped in the analysis."))
         n_rows = len(ss.base_data)
         editor_h = max(480, min(920, 38 * (n_rows + 1) + 3))
@@ -2068,20 +1923,18 @@ with tab_data:
         ss._data_fp = data_fp
 
         _data_matrix_summary(ss.data)
-        explain("data", T("Como preencher os dados?", "How do I fill in the data?"))
+        explain("data", ("How do I fill in the data?"))
         mix_names = [ss.factors[i].name for i in ds.mixture_idx(ss.factors)]
         if ds.is_mixture(ss.factors) and all(n in ss.data for n in mix_names):
             sums = ss.data[mix_names].apply(pd.to_numeric, errors="coerce").sum(axis=1)
             total = ds.mixture_total(ss.factors)
             if (np.abs(sums - total) > 1e-6 * max(1, total)).any():
-                st.warning(T(f"Há corridas cuja soma dos componentes difere do total ({total:g}).",
-                             f"Some runs have component sums different from the total ({total:g})."))
+                st.warning((f"Some runs have component sums different from the total ({total:g})."))
         if ss.factors:
-            with st.expander(T("Aumentar o planejamento (adicionar corridas)", "Augment the design (add runs)"),
+            with st.expander(("Augment the design (add runs)"),
                              expanded=False):
                 render_augment()
-            with st.expander("📐 " + T("Avaliar o planejamento atual (poder, VIF, FDS)",
-                                      "Evaluate the current design (power, VIF, FDS)"),
+            with st.expander("📐 " + ("Evaluate the current design (power, VIF, FDS)"),
                              expanded=False):
                 ok = ss.data[[f.name for f in ss.factors]].notna().all(axis=1)
                 render_evaluation(ss.data[ok], ss.factors, f"data_{ss.editor_version}",
@@ -2098,7 +1951,7 @@ def reference_widgets(factors, exclude, fit, key: str, base: np.ndarray | None =
     others = [v for v in range(len(factors)) if v not in exclude]
     if not others:
         return ref
-    st.caption(T("Valores fixos dos demais fatores:", "Fixed values of the other factors:"))
+    st.caption(("Fixed values of the other factors:"))
     oc = st.columns(min(len(others), 4))
     lo, hi = fit.coded_range
     for n, v in enumerate(others):
@@ -2123,12 +1976,11 @@ def reference_widgets(factors, exclude, fit, key: str, base: np.ndarray | None =
     if fit.mixture:
         fixed = sum(ref[v] for v in others if factors[v].kind == ds.MIXTURE)
         if fixed >= 1:
-            st.error(T("Os componentes fixos somam o total: não sobra espaço para os demais.",
-                       "The fixed components add up to the total: there is no room left for the others."))
+            st.error(("The fixed components add up to the total: there is no room left for the others."))
     return ref
 
 
-VERTICES = (("Vértice superior", "Top vertex"), ("Vértice esquerdo", "Left vertex"), ("Vértice direito", "Right vertex"))
+VERTICES = ("Top vertex", "Left vertex", "Right vertex")
 
 
 def vertex_selectors(factors, mix, key: str) -> tuple:
@@ -2136,7 +1988,7 @@ def vertex_selectors(factors, mix, key: str) -> tuple:
     comps = []
     for n in range(3):
         avail = [v for v in mix if v not in comps]
-        comps.append(sc[n].selectbox(T(*VERTICES[n]), avail, index=0, format_func=lambda v: factors[v].name,
+        comps.append(sc[n].selectbox(VERTICES[n], avail, index=0, format_func=lambda v: factors[v].name,
                                      key=f"{key}_comp_{n}"))
     return tuple(comps)
 
@@ -2162,22 +2014,22 @@ def blend_selector(fit, factors, key: str) -> np.ndarray:
     def label(o):
         z = ref[mix] if o is None else blends[o]
         txt = ", ".join(f"{factors[v].name} {factors[v].to_real(zv):.4g}" for v, zv in zip(mix, z))
-        return (T("Mistura média do planejamento: ", "Average blend of the design: ") if o is None else "") + txt
+        return (("Average blend of the design: ") if o is None else "") + txt
 
-    sel = st.selectbox(T("Mistura fixa", "Fixed blend"), options, format_func=label, key=f"{key}_blend")
+    sel = st.selectbox(("Fixed blend"), options, format_func=label, key=f"{key}_blend")
     if sel is not None:
         ref[mix] = blends[sel]
     return ref
 
 
 ANALYSIS_TABS = {
-    "anova": ("ANOVA e coeficientes", "ANOVA & coefficients"), "eq": ("Equações", "Equations"),
-    "pareto": ("Pareto", "Pareto"), "halfnormal": ("Meio-normal", "Half-normal"),
-    "main": ("Efeitos principais", "Main effects"), "inter": ("Interações", "Interactions"),
-    "surface": ("Superfície / Contorno", "Surface / Contour"), "perturb": ("Perturbação", "Perturbation"),
-    "mixplot": ("Contorno / Superfície", "Contour / Surface"), "cox": ("Traço de Cox", "Cox trace"),
-    "process": ("Processo", "Process"), "resid": ("Resíduos", "Residuals"), "boxcox": ("Box-Cox", "Box-Cox"),
-    "pred": ("Previsão", "Prediction"),
+    "anova": "ANOVA & coefficients", "eq": "Equations",
+    "pareto": "Pareto", "halfnormal": "Half-normal",
+    "main": "Main effects", "inter": "Interactions",
+    "surface": "Surface / Contour", "perturb": "Perturbation",
+    "mixplot": "Contour / Surface", "cox": "Cox trace",
+    "process": "Process", "resid": "Residuals", "boxcox": "Box-Cox",
+    "pred": "Prediction",
 }
 
 # Presentation groups only — keys and tab bodies are unchanged.
@@ -2189,8 +2041,7 @@ _ANALYSIS_DIAG_KEYS = ("resid", "boxcox", "pred")
 
 def render_analysis() -> None:
     if ss.data is None or not ss.factors or not ss.responses:
-        st.info(T("Primeiro gere/importe os dados e configure fatores e respostas (aba 2).",
-                  "First generate/import the data and configure factors and responses (tab 2)."))
+        st.info(("First generate/import the data and configure factors and responses (tab 2)."))
         return
     factors = ss.factors
     k = len(factors)
@@ -2198,20 +2049,16 @@ def render_analysis() -> None:
 
     # ----- 1. Model configuration (scientific controls stay visible) ----- #
     _plan_section(
-        T("1. Configuração do modelo", "1. Model configuration"),
-        T("Escolha a resposta, a família do modelo, a transformação e α. A redução automática e a lista de "
-          "termos permanecem opcionais.",
-          "Choose the response, model family, transform and α. Automatic reduction and the term list remain "
+        ("1. Model configuration"),
+        ("Choose the response, model family, transform and α. Automatic reduction and the term list remain "
           "optional."))
     c1, c2, c3, c4 = st.columns(4)
     if not ss.responses:
         return
     if ss.get("analysis_response") not in ss.responses:
         ss.analysis_response = ss.responses[0]
-    resp = c1.selectbox(T("Resposta", "Response"), ss.responses, key="analysis_response",
-                        help=T("Cada resposta tem o próprio modelo, gráficos e diagnósticos. "
-                               "Troque aqui para analisar outra.",
-                               "Each response has its own model, plots and diagnostics. "
+    resp = c1.selectbox(("Response"), ss.responses, key="analysis_response",
+                        help=("Each response has its own model, plots and diagnostics. "
                                "Switch here to analyse another one."))
     try:
         Xc, y, run_order, blocks = response_xy(resp)
@@ -2219,8 +2066,7 @@ def render_analysis() -> None:
         st.error(str(exc))
         return
     if len(y) < 3:
-        st.warning(T(f"A resposta **{resp}** tem apenas {len(y)} valores preenchidos.",
-                     f"Response **{resp}** has only {len(y)} values filled in."))
+        st.warning((f"Response **{resp}** has only {len(y)} values filled in."))
         return
     orders_map = orders_for(factors)
     orders = list(orders_map)
@@ -2237,27 +2083,20 @@ def render_analysis() -> None:
     except (TypeError, ValueError):
         ss[alpha_key] = 0.05
     _ensure_widget(f"auto_{resp}", bool(saved["auto"]) if saved else False)
-    order = c2.selectbox(T("Modelo", "Model"), orders,
+    order = c2.selectbox(("Model"), orders,
                          format_func=lambda o: tr(orders_map[o]), key=order_key,
-                         help=T("Linear: só efeitos principais. 2FI: + interações. Quadrático: + curvatura "
-                                "(superfície de resposta). Comece pelo sugerido.",
-                                "Linear: main effects only. 2FI: + interactions. Quadratic: + curvature "
+                         help=("Linear: main effects only. 2FI: + interactions. Quadratic: + curvature "
                                 "(response surface). Start with the suggested one."))
-    transform = c3.selectbox(T("Transformação da resposta", "Response transform"), list(an.TRANSFORMS),
+    transform = c3.selectbox(("Response transform"), list(an.TRANSFORMS),
                              format_func=tr, key=f"tr_{resp}",
-                             help=T("Use ln/log quando a variância cresce com a resposta (resíduos em funil). "
-                                    "Veja a aba Box-Cox.",
-                                    "Use ln/log when the variance grows with the response (funnel-shaped "
+                             help=("Use ln/log when the variance grows with the response (funnel-shaped "
                                     "residuals). See the Box-Cox tab."))
     # No value= alongside key= (session already seeded by _ensure_widget / project restore).
-    alpha = c4.number_input(T("Nível de significância (α)", "Significance level (α)"),
+    alpha = c4.number_input(("Significance level (α)"),
                             min_value=0.001, max_value=0.2, step=0.01, format="%.3f", key=alpha_key,
-                            help=T("Probabilidade aceita de declarar um efeito que não existe. "
-                                   "0,05 é o padrão.",
-                                   "Accepted probability of declaring an effect that does not "
+                            help=("Accepted probability of declaring an effect that does not "
                                    "exist. 0.05 is the standard."))
-    auto = st.checkbox(T("Remover termos não significativos automaticamente (mantendo hierarquia)",
-                         "Remove non-significant terms automatically (keeping hierarchy)"), key=f"auto_{resp}")
+    auto = st.checkbox(("Remove non-significant terms automatically (keeping hierarchy)"), key=f"auto_{resp}")
 
     cand = candidate_terms(factors, order)
     try:
@@ -2290,11 +2129,11 @@ def render_analysis() -> None:
         if terms_key in ss:
             ss[terms_key] = [lab for lab in ss[terms_key] if lab in labels] or list(labels)
         ss[f"_terms_fp_{resp}"] = settings_fp
-        with st.expander(T("Escolher termos manualmente", "Choose terms manually"), expanded=False):
-            chosen = st.multiselect(T("Termos do modelo", "Model terms"), list(labels), key=terms_key)
+        with st.expander(("Choose terms manually"), expanded=False):
+            chosen = st.multiselect(("Model terms"), list(labels), key=terms_key)
         terms = [labels[c] for c in chosen if c in labels]
         if not terms:
-            st.error(T("Selecione pelo menos um termo.", "Select at least one term."))
+            st.error(("Select at least one term."))
             return
         fit = an.fit_model(Xc, y, terms, factors, resp, transform, alpha, run_order, blocks)
     except ValueError as exc:
@@ -2313,50 +2152,44 @@ def render_analysis() -> None:
 
     # ----- 2. Fit summary (warnings → metrics → interpretation) ----- #
     _plan_section(
-        T("2. Resumo do ajuste", "2. Fit summary"),
-        T("Indicadores e avisos do ajuste atual. Nenhum indicador sozinho valida o modelo por completo — "
-          "use também ANOVA, resíduos e previsões.",
-          "Indicators and warnings for the current fit. No single indicator validates the model alone — "
+        ("2. Fit summary"),
+        ("Indicators and warnings for the current fit. No single indicator validates the model alone — "
           "also use ANOVA, residuals and predictions."))
     for w in fit.warnings:
         st.warning(w)
     s = fit.stats
-    st.markdown("**" + T("Indicadores de ajuste", "Fit indicators") + "**")
+    st.markdown("**" + ("Fit indicators") + "**")
     m = st.columns(6)
-    after_blocks = T(" (após ajustar o bloco)", " (after adjusting for the block)") if ss.block_col else ""
+    after_blocks = (" (after adjusting for the block)") if ss.block_col else ""
     help_stats = {
-        "R²": T("Fração da variação explicada pelo modelo.", "Fraction of the variation explained by the model.")
+        "R²": ("Fraction of the variation explained by the model.")
               + after_blocks,
-        "R² ajustado": T("R² penalizado pelo número de termos.", "R² penalized for the number of terms.")
+        "R² ajustado": ("R² penalized for the number of terms.")
                        + after_blocks,
-        "R² predito": T("Capacidade de prever corridas novas. Deve ficar a menos de 0,2 do ajustado.",
-                        "Ability to predict new runs. Should be within 0.2 of the adjusted one.")
+        "R² predito": ("Ability to predict new runs. Should be within 0.2 of the adjusted one.")
                       + after_blocks,
-        "Precisão adequada": T("Sinal/ruído. Acima de 4 é bom.", "Signal to noise. Above 4 is good."),
-        "Desvio padrão": T("Erro típico de uma medição.", "Typical error of one measurement."),
-        "CV %": T("Desvio padrão em % da média.", "Std. dev. as % of the mean."),
+        "Precisão adequada": ("Signal to noise. Above 4 is good."),
+        "Desvio padrão": ("Typical error of one measurement."),
+        "CV %": ("Std. dev. as % of the mean."),
     }
     for col, key in zip(m, help_stats):
         v = s[key]
         col.metric(tr(key), "-" if not np.isfinite(v) else f"{v:.4f}", help=help_stats[key])
     letters = ", ".join(f"{ds.LETTERS[i]} = {f.name}" for i, f in enumerate(factors))
-    extra = T(" | Coeficientes em pseudo-componentes (0 = mínimo do componente).",
-              " | Coefficients in pseudo-components (0 = component minimum).") if mixture else ""
-    st.caption(T("Legenda: ", "Legend: ") + letters + extra
-               + (T(f" | Blocos: coluna '{ss.block_col}'.", f" | Blocks: column '{tr(ss.block_col)}'.")
+    extra = (" | Coefficients in pseudo-components (0 = component minimum).") if mixture else ""
+    st.caption(("Legend: ") + letters + extra
+               + ((f" | Blocks: column '{tr(ss.block_col)}'.")
                   if ss.block_col else ""))
     interp_open = any(lv in ("warning", "error") for lv, _ in interpretation)
-    with st.expander("🧠 " + T("Interpretação automática (em linguagem simples)",
-                              "Automatic interpretation (plain language)"),
+    with st.expander("🧠 " + ("Automatic interpretation (plain language)"),
                      expanded=interp_open):
         for level, msg in interpretation:
             getattr(st, level)(msg)
 
     # ----- 3. Results in three groups (all former tabs preserved) ----- #
     _plan_section(
-        T("3. Resultados", "3. Results"),
-        T("ANOVA e equações · efeitos e gráficos · diagnósticos e previsão.",
-          "ANOVA and equations · effects and plots · diagnostics and prediction."))
+        ("3. Results"),
+        ("ANOVA and equations · effects and plots · diagnostics and prediction."))
     numeric = fit.numeric_idx
     combined = ds.is_combined(factors)
     if mixture:
@@ -2365,57 +2198,48 @@ def render_analysis() -> None:
         effect_keys = list(_ANALYSIS_EFFECT_KEYS_PROCESS)
 
     grp_summary, grp_effects, grp_diag = st.tabs([
-        T("Resumo · ANOVA · Equações", "Summary · ANOVA · Equations"),
-        T("Efeitos e gráficos", "Effects and plots"),
-        T("Diagnósticos e previsão", "Diagnostics and prediction"),
+        ("Summary · ANOVA · Equations"),
+        ("Effects and plots"),
+        ("Diagnostics and prediction"),
     ])
 
     with grp_summary:
         tabs = dict(zip(_ANALYSIS_SUMMARY_KEYS,
-                        st.tabs([T(*ANALYSIS_TABS[t]) for t in _ANALYSIS_SUMMARY_KEYS])))
+                        st.tabs([ANALYSIS_TABS[t] for t in _ANALYSIS_SUMMARY_KEYS])))
         with tabs["anova"]:
-            st.markdown(T("**Análise de variância (ANOVA)** - SQ do tipo III (parcial)",
-                          "**Analysis of variance (ANOVA)** - type III (partial) sums of squares")
-                        + (T(" — bloco categórico na ANOVA; R² após ajustar o bloco",
-                             " — categorical block in the ANOVA; R² after adjusting for the block")
+            st.markdown(("**Analysis of variance (ANOVA)** - type III (partial) sums of squares")
+                        + ((" — categorical block in the ANOVA; R² after adjusting for the block")
                            if ss.block_col else ""))
             show_table(fit.anova, alpha)
-            explain("anova", T("O que significa a ANOVA?", "What does the ANOVA mean?"))
-            st.markdown(T("**Coeficientes** ", "**Coefficients** ") + (
-                T("(pseudo-componentes)", "(pseudo-components)") if mixture else
-                T("(unidades codificadas: -1 = mínimo, +1 = máximo; categóricos com codificação de efeitos)",
-                  "(coded units: -1 = low, +1 = high; categorical factors with effect coding)"))
-                        + (T("; bloco como fator categórico", "; block as categorical factor")
+            explain("anova", ("What does the ANOVA mean?"))
+            st.markdown(("**Coefficients** ") + (
+                ("(pseudo-components)") if mixture else
+                ("(coded units: -1 = low, +1 = high; categorical factors with effect coding)"))
+                        + (("; block as categorical factor")
                            if ss.block_col else ""))
             show_table(fit.coef_table, alpha)
             if fit.p_method == "Lenth":
-                st.caption(T("p-valores estimados pelo método de Lenth (modelo saturado).",
-                             "p-values estimated with Lenth's method (saturated model)."))
+                st.caption(("p-values estimated with Lenth's method (saturated model)."))
             if mixture:
-                st.caption(T("Termos lineares de mistura não têm teste individual: são avaliados juntos na linha "
-                             "'Mistura linear'.",
-                             "Linear mixture terms have no individual test: they are assessed together in the "
+                st.caption(("Linear mixture terms have no individual test: they are assessed together in the "
                              "'Linear mixture' row."))
-            explain("coef", T("O que significam os coeficientes?", "What do the coefficients mean?"))
-            with st.expander(T("Todas as estatísticas de ajuste", "All fit statistics"), expanded=False):
+            explain("coef", ("What do the coefficients mean?"))
+            with st.expander(("All fit statistics"), expanded=False):
                 show_table(pd.DataFrame({"Estatística": list(s), "Valor": [float(v) for v in s.values()]}))
                 st.markdown(gd.text("fit_stats"))
         with tabs["eq"]:
-            st.markdown(T("**Equação em unidades codificadas**", "**Equation in coded units**") +
-                        (T(" (pseudo-componentes)", " (pseudo-components)") if mixture else
-                         T(" (compara a importância relativa dos termos)",
-                           " (compares the relative importance of terms)")))
+            st.markdown(("**Equation in coded units**") +
+                        ((" (pseudo-components)") if mixture else
+                         (" (compares the relative importance of terms)")))
             st.code(fit.equation_coded(), language=None, wrap_lines=True)
-            st.markdown(T("**Equação em unidades reais** (use para previsões com os valores reais)",
-                          "**Equation in actual units** (use it for predictions with actual values)"))
+            st.markdown(("**Equation in actual units** (use it for predictions with actual values)"))
             for title, eq in fit.actual_equations():
                 if title:
                     st.caption(title)
                 st.code(eq, language=None, wrap_lines=True)
             if any(f.is_categorical for f in factors):
-                st.caption(T("Fatores categóricos: uma equação para cada combinação de níveis.",
-                             "Categorical factors: one equation per combination of levels."))
-            st.caption(T("Legenda: ", "Legend: ") + letters)
+                st.caption(("Categorical factors: one equation per combination of levels."))
+            st.caption(("Legend: ") + letters)
             explain("equations")
 
     # Keys for plot controls must include the response — shared keys reuse slider values from
@@ -2424,12 +2248,10 @@ def render_analysis() -> None:
 
     with grp_effects:
         try:
-            tabs = dict(zip(effect_keys, st.tabs([T(*ANALYSIS_TABS[t]) for t in effect_keys])))
+            tabs = dict(zip(effect_keys, st.tabs([ANALYSIS_TABS[t] for t in effect_keys])))
             with tabs["pareto"]:
                 show(pl.pareto_chart(fit), f"pareto_{resp}")
-                st.caption(T("Barras na cor de 'significativo' ultrapassam a linha de referência. Termos com mais de 1 "
-                             "grau de liberdade (categóricos com 3+ níveis) aparecem pelo t equivalente ao seu p-valor.",
-                             "Bars in the 'significant' color cross the reference line. Terms with more than 1 degree of "
+                st.caption(("Bars in the 'significant' color cross the reference line. Terms with more than 1 degree of "
                              "freedom (categorical with 3+ levels) are shown by the t equivalent to their p-value."))
                 explain("pareto")
 
@@ -2440,7 +2262,7 @@ def render_analysis() -> None:
                         sel = mixture_plot_tab(fit_mix, factors, f"ana_{rk}")
                         if sel:
                             comps, ref = sel
-                            show_pts = st.checkbox(T("Mostrar pontos experimentais", "Show design points"), True,
+                            show_pts = st.checkbox(("Show design points"), True,
                                                    key=f"mix_pts_{rk}")
                             show(pl.ternary_contour(fit_mix, comps, ref, show_pts), f"tern_{rsel_mix}")
                             show(pl.ternary_surface(fit_mix, comps, ref), f"ternsurf_{rsel_mix}")
@@ -2452,9 +2274,7 @@ def render_analysis() -> None:
                     explain("cox")
                 if combined:
                     with tabs["process"]:
-                        st.markdown(T("Efeito dos fatores de processo com a formulação fixa. Compare misturas diferentes "
-                                      "para ver as interações mistura × processo.",
-                                      "Effect of the process factors with the formulation fixed. Compare different blends "
+                        st.markdown(("Effect of the process factors with the formulation fixed. Compare different blends "
                                       "to see the mixture × process interactions."))
                         fit_proc, rsel_proc = _surface_response_picker(resp, f"mp_resp_{rk}")
                         if fit_proc is None:
@@ -2465,10 +2285,10 @@ def render_analysis() -> None:
                             show(pl.main_effects_plot(fit_proc, ref), f"proc_main_{rsel_proc}")
                             if len(num_proc) >= 2:
                                 sc = st.columns(2)
-                                i = sc[0].selectbox(T("Eixo X", "X axis"), num_proc,
+                                i = sc[0].selectbox(("X axis"), num_proc,
                                                     format_func=lambda v: factors[v].name, key=f"mp_x_{rk}")
                                 j_opts = [v for v in num_proc if v != i]
-                                j = sc[1].selectbox(T("Eixo Y", "Y axis"), j_opts,
+                                j = sc[1].selectbox(("Y axis"), j_opts,
                                                     format_func=lambda v: factors[v].name, key=f"mp_y_{rk}")
                                 ref = reference_widgets(factors, (i, j, *ds.mixture_idx(factors)),
                                                         fit_proc, f"mp_{rk}", base=ref)
@@ -2484,23 +2304,19 @@ def render_analysis() -> None:
                     explain("half_normal")
                 with tabs["main"]:
                     show(pl.main_effects_plot(fit), f"main_{resp}")
-                    st.caption(T("Faixa/barras: intervalo de confiança de 95% da média prevista. Demais fatores no centro "
-                                 "(categóricos no primeiro nível).",
-                                 "Band/bars: 95% confidence interval of the predicted mean. Other factors at the center "
+                    st.caption(("Band/bars: 95% confidence interval of the predicted mean. Other factors at the center "
                                  "(categorical at the first level)."))
                     explain("main_effects")
                 with tabs["inter"]:
                     if k < 2:
-                        st.info(T("São necessários pelo menos 2 fatores.", "At least 2 factors are needed."))
+                        st.info(("At least 2 factors are needed."))
                     else:
                         pairs = list(itertools.permutations(range(k), 2))
                         pair_key = f"inter_pair_{rk}"
                         if pair_key in ss and ss[pair_key] not in pairs:
                             del ss[pair_key]
-                        i, j = st.selectbox(T("Par de fatores", "Factor pair"), pairs, key=pair_key,
-                                            format_func=lambda p: T(
-                                                f"{factors[p[0]].name} (eixo X) x {factors[p[1]].name} (linhas)",
-                                                f"{factors[p[0]].name} (X axis) x {factors[p[1]].name} (lines)"))
+                        i, j = st.selectbox(("Factor pair"), pairs, key=pair_key,
+                                            format_func=lambda p: (f"{factors[p[0]].name} (X axis) x {factors[p[1]].name} (lines)"))
                         ref = reference_widgets(factors, (i, j), fit, f"inter_{rk}")
                         show(pl.interaction_plot(fit, i, j, ref), f"inter_{resp}")
                     explain("interaction")
@@ -2509,8 +2325,7 @@ def render_analysis() -> None:
                     if fit_surf is None:
                         pass
                     elif len(fit_surf.numeric_idx) < 2:
-                        st.info(T("São necessários pelo menos 2 fatores numéricos.",
-                                  "At least 2 numeric factors are needed."))
+                        st.info(("At least 2 numeric factors are needed."))
                     else:
                         numeric_surf = fit_surf.numeric_idx
                         sc = st.columns(2)
@@ -2518,15 +2333,15 @@ def render_analysis() -> None:
                         sy = f"surf_y_{rk}"
                         if sx in ss and ss[sx] not in numeric_surf:
                             del ss[sx]
-                        i = sc[0].selectbox(T("Eixo X", "X axis"), numeric_surf,
+                        i = sc[0].selectbox(("X axis"), numeric_surf,
                                             format_func=lambda v: factors[v].name, key=sx)
                         y_opts = [v for v in numeric_surf if v != i]
                         if sy in ss and ss[sy] not in y_opts:
                             del ss[sy]
-                        j = sc[1].selectbox(T("Eixo Y", "Y axis"), y_opts,
+                        j = sc[1].selectbox(("Y axis"), y_opts,
                                             format_func=lambda v: factors[v].name, key=sy)
                         ref = reference_widgets(factors, (i, j), fit_surf, f"surf_{rk}")
-                        show_pts = st.checkbox(T("Mostrar pontos experimentais", "Show design points"), True,
+                        show_pts = st.checkbox(("Show design points"), True,
                                                key=f"surf_pts_{rk}")
                         g1, g2 = st.columns(2)
                         with g1:
@@ -2536,35 +2351,30 @@ def render_analysis() -> None:
                     explain("surface")
                 with tabs["perturb"]:
                     if not numeric:
-                        st.info(T("Não há fatores numéricos.", "There are no numeric factors."))
+                        st.info(("There are no numeric factors."))
                     else:
                         show(pl.perturbation_plot(fit), f"perturb_{resp}")
                     explain("perturbation")
         except Exception as exc:  # noqa: BLE001 — keep diagnostics reachable if a plot control fails
-            st.error(T(f"Não foi possível montar os gráficos de efeitos para esta resposta: {exc}",
-                       f"Could not build the effect plots for this response: {exc}"))
+            st.error((f"Could not build the effect plots for this response: {exc}"))
 
     with grp_diag:
-        tabs = dict(zip(_ANALYSIS_DIAG_KEYS, st.tabs([T(*ANALYSIS_TABS[t]) for t in _ANALYSIS_DIAG_KEYS])))
+        tabs = dict(zip(_ANALYSIS_DIAG_KEYS, st.tabs([ANALYSIS_TABS[t] for t in _ANALYSIS_DIAG_KEYS])))
         with tabs["resid"]:
             show(pl.residual_plots(fit), f"resid_{resp}")
             explain("residuals")
             show_table(fit.residual_table())
-            explain("residual_table", T("O que significam as colunas?", "What do the columns mean?"))
+            explain("residual_table", ("What do the columns mean?"))
         with tabs["boxcox"]:
             if bc is None:
-                st.info(T("Box-Cox requer respostas positivas e graus de liberdade para o erro.",
-                          "Box-Cox needs positive responses and degrees of freedom for error."))
+                st.info(("Box-Cox needs positive responses and degrees of freedom for error."))
             else:
                 show(pl.box_cox_plot(bc, resp), f"boxcox_{resp}")
-                st.markdown(T(f"λ ótimo = **{bc['best']:.2f}** (IC 95%: {bc['low']:.2f} a {bc['high']:.2f}). "
-                              f"Atual: λ = {bc['current']:g}. Recomendado: **{tr(bc['recommended'])}**.",
-                              f"Best λ = **{bc['best']:.2f}** (95% CI: {bc['low']:.2f} to {bc['high']:.2f}). "
+                st.markdown((f"Best λ = **{bc['best']:.2f}** (95% CI: {bc['low']:.2f} to {bc['high']:.2f}). "
                               f"Current: λ = {bc['current']:g}. Recommended: **{tr(bc['recommended'])}**."))
             explain("boxcox")
         with tabs["pred"]:
-            st.markdown(T("Calcule a resposta prevista para quaisquer condições (ex.: corridas de confirmação).",
-                          "Compute the predicted response for any settings (e.g. confirmation runs)."))
+            st.markdown(("Compute the predicted response for any settings (e.g. confirmation runs)."))
             pc = st.columns(min(k, 4))
             row = {}
             lo_c, hi_c = fit.coded_range
@@ -2584,8 +2394,7 @@ def render_analysis() -> None:
             if mixture:
                 tot = sum(row[factors[v].name] for v in ds.mixture_idx(factors))
                 if abs(tot - ds.mixture_total(factors)) > 1e-6 * max(1, tot):
-                    st.warning(T(f"A soma dos componentes ({tot:g}) difere do total ({ds.mixture_total(factors):g}).",
-                                 f"The component sum ({tot:g}) differs from the total "
+                    st.warning((f"The component sum ({tot:g}) differs from the total "
                                  f"({ds.mixture_total(factors):g})."))
             xc = ds.frame_to_coded(pd.DataFrame([row]), factors)
             show_table(fit.prediction_table(xc))
@@ -2595,18 +2404,14 @@ def render_analysis() -> None:
 
     # ----- 4. Cross-response significance heatmap (any design with ≥2 fitted responses) ----- #
     _plan_section(
-        T("4. Mapa de significância entre respostas", "4. Cross-response significance map"),
-        T("Visão conjunta: quais termos são significativos (p < α) em quais respostas. "
-          "Aplicável a qualquer DoE (fatorial, RSM, mistura, com ou sem bloco) quando há ≥2 respostas modeladas.",
-          "Joint view: which terms are significant (p < α) for which responses. "
+        ("4. Cross-response significance map"),
+        ("Joint view: which terms are significant (p < α) for which responses. "
           "Works for any DoE (factorial, RSM, mixture, with or without blocks) when ≥2 responses are fitted."))
     fits_hm, auto_hm = current_fits()
     fits_hm = dict(fits_hm)
     fits_hm[resp] = fit  # always prefer the model just fitted above
     if len(fits_hm) < 2:
-        st.info(T("O mapa precisa de pelo menos duas respostas com modelo. "
-                  "Preencha outra resposta na aba **2. Dados** (e ajuste o modelo aqui se quiser).",
-                  "The map needs at least two responses with a model. "
+        st.info(("The map needs at least two responses with a model. "
                   "Fill another response in tab **2. Data** (and fit its model here if you want)."))
     else:
         _ensure_widget("heatmap_alpha", 0.05)
@@ -2618,30 +2423,24 @@ def render_analysis() -> None:
             ss["heatmap_alpha"] = 0.05
         hm_c1, hm_c2, hm_c3 = st.columns(3)
         hm_alpha = hm_c1.number_input(
-            T("α do mapa", "Map α"), min_value=0.001, max_value=0.2, step=0.01, format="%.3f",
+            ("Map α"), min_value=0.001, max_value=0.2, step=0.01, format="%.3f",
             key="heatmap_alpha",
-            help=T("Limiar de significância usado só neste mapa (independente do α de cada resposta).",
-                   "Significance threshold used only for this map (independent of each response's α)."))
+            help=("Significance threshold used only for this map (independent of each response's α)."))
         hm_sig_only = hm_c2.checkbox(
-            T("Só termos significativos", "Significant terms only"), key="heatmap_sig_only",
-            help=T("Se desmarcado, mostra todos os termos com p-valor (incluindo n.s.).",
-                   "If unchecked, shows all terms with a p-value (including n.s.)."))
+            ("Significant terms only"), key="heatmap_sig_only",
+            help=("If unchecked, shows all terms with a p-value (including n.s.)."))
         hm_block = hm_c3.checkbox(
-            T("Incluir bloco", "Include block"), key="heatmap_include_block",
-            help=T("Inclui termos de bloco (ex.: Bloco 1) no mapa.",
-                   "Include block terms (e.g. Block 1) on the map."))
+            ("Include block"), key="heatmap_include_block",
+            help=("Include block terms (e.g. Block 1) on the map."))
         if auto_hm:
-            st.caption(T("Usando modelo sugerido para: ", "Using suggested model for: ")
+            st.caption(("Using suggested model for: ")
                        + ", ".join(r for r in auto_hm if r != resp)
-                       + T(". Abra cada resposta na seção 1 para escolher outro modelo.",
-                           ". Open each response in section 1 to choose another model."))
+                       + (". Open each response in section 1 to choose another model."))
         responses_hm, terms_hm, P_hm = an.significance_matrix(
             fits_hm, alpha=float(hm_alpha), include_block=bool(hm_block),
             significant_only=bool(hm_sig_only))
         if not terms_hm:
-            st.info(T("Nenhum termo com p-valor atende ao filtro atual. "
-                      "Ajuste α ou desmarque «Só termos significativos».",
-                      "No terms with p-values match the current filter. "
+            st.info(("No terms with p-values match the current filter. "
                       "Adjust α or uncheck «Significant terms only»."))
         else:
             show(pl.significance_heatmap(
@@ -2649,17 +2448,16 @@ def render_analysis() -> None:
             # Quick summary: terms that appear in the most responses
             counts = {t: int(np.sum(np.isfinite(P_hm[:, j]))) for j, t in enumerate(terms_hm)}
             top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:8]
-            st.caption(T("Termos mais recorrentes entre respostas: ",
-                         "Most recurring terms across responses: ")
+            st.caption(("Most recurring terms across responses: ")
                        + ", ".join(f"{t} ({n})" for t, n in top))
             explain("significance_heatmap")
 
     report = an.report_tables(fit)
-    report[T("Interpretação", "Interpretation")] = pd.DataFrame({
-        T("Nível", "Level"): [lv for lv, _ in interpretation],
-        T("Mensagem", "Message"): [msg.replace("**", "") for _, msg in interpretation]})
-    st.download_button(T("Baixar relatório desta resposta (Excel)", "Download report for this response (Excel)"),
-                       to_excel(report), T(f"relatorio_{resp}.xlsx", f"report_{resp}.xlsx"), type="primary")
+    report[("Interpretation")] = pd.DataFrame({
+        ("Level"): [lv for lv, _ in interpretation],
+        ("Message"): [msg.replace("**", "") for _, msg in interpretation]})
+    st.download_button(("Download report for this response (Excel)"),
+                       to_excel(report), (f"report_{resp}.xlsx"), type="primary")
 
 
 with tab_an:
@@ -2672,25 +2470,19 @@ with tab_an:
 def render_optimization() -> None:
     fits, auto_fitted = current_fits()
     if not fits:
-        st.info(T("Preencha os resultados de pelo menos uma resposta (aba **2. Dados**).",
-                  "Fill in the results of at least one response (tab **2. Data**)."))
+        st.info(("Fill in the results of at least one response (tab **2. Data**)."))
         return
     if auto_fitted:
-        st.info(T("Usando o modelo sugerido (termos não significativos removidos) para: ",
-                  "Using the suggested model (non-significant terms removed) for: ") + ", ".join(auto_fitted)
-                + T(". Para escolher outro modelo, abra a resposta na aba **3. Análise**; o modelo de lá passa a ser "
-                    "usado aqui.",
-                    ". To choose another model, open the response in tab **3. Analysis**; that model is then used "
+        st.info(("Using the suggested model (non-significant terms removed) for: ") + ", ".join(auto_fitted)
+                + (". To choose another model, open the response in tab **3. Analysis**; that model is then used "
                     "here."))
     factors = ss.factors
     k = len(factors)
     mixture = ds.is_mixture(factors)
-    st.markdown(T("Otimização simultânea pela **função desejabilidade** (Derringer-Suich): cada resposta recebe d "
-                  "entre 0 (inaceitável) e 1 (ideal), e a desejabilidade global D é a média geométrica ponderada.",
-                  "Simultaneous optimization with the **desirability function** (Derringer-Suich): each response "
+    st.markdown(("Simultaneous optimization with the **desirability function** (Derringer-Suich): each response "
                   "gets a d between 0 (unacceptable) and 1 (ideal), and the overall desirability D is the weighted "
                   "geometric mean."))
-    st.subheader(T("Objetivos das respostas", "Response goals"))
+    st.subheader(("Response goals"))
     goals_sig = "|".join(fits)
     goals_ed_key = f"goals_ed_{goals_sig}"
     _goal_label = {v: k for k, v in opt.GOALS.items()}
@@ -2767,27 +2559,22 @@ def render_optimization() -> None:
         column_config=labeled(gdf, {
             "Objetivo": st.column_config.SelectboxColumn(options=list(opt.GOALS), required=True, format_func=tr),
             "Peso": st.column_config.NumberColumn(min_value=0.1, max_value=10.0,
-                                                  help=T("1 = linear; >1 exige chegar mais perto do ideal.",
-                                                         "1 = linear; >1 demands getting closer to the ideal.")),
+                                                  help=("1 = linear; >1 demands getting closer to the ideal.")),
             "Importância": st.column_config.NumberColumn(
                 min_value=1, max_value=5, step=1,
-                help=T("Peso da resposta na desejabilidade global D e no ranqueamento das soluções (1–5).",
-                       "Response weight in overall desirability D and in ranking the solutions (1–5).")),
-            "Alvo": st.column_config.NumberColumn(help=T("Usado apenas quando o objetivo é 'Alvo'.",
-                                                         "Used only when the goal is 'Target'.")),
+                help=("Response weight in overall desirability D and in ranking the solutions (1–5).")),
+            "Alvo": st.column_config.NumberColumn(help=("Used only when the goal is 'Target'.")),
         }),
     )
     ss["_opt_goals_df"] = g_ed
     none_goals = [str(r["Resposta"]) for _, r in g_ed.iterrows() if r["Objetivo"] == "Nenhum"]
     if none_goals:
-        st.caption(T("Objetivo 'Nenhum' (fora da D): ", "Goal 'None' (excluded from D): ") + ", ".join(none_goals))
-    st.caption(T("Maximizar: d = 0 abaixo do limite inferior e 1 acima do superior. Minimizar: o inverso. "
-                 "Alvo: d = 1 no alvo e 0 fora dos limites. Dentro da faixa: d = 1 entre os limites.",
-                 "Maximize: d = 0 below the lower limit and 1 above the upper one. Minimize: the opposite. "
+        st.caption(("Goal 'None' (excluded from D): ") + ", ".join(none_goals))
+    st.caption(("Maximize: d = 0 below the lower limit and 1 above the upper one. Minimize: the opposite. "
                  "Target: d = 1 at the target and 0 outside the limits. In range: d = 1 between the limits."))
-    explain("desirability", T("Como definir os objetivos?", "How do I set the goals?"))
+    explain("desirability", ("How do I set the goals?"))
 
-    st.subheader(T("Região de busca", "Search region"))
+    st.subheader(("Search region"))
     fit0 = next(iter(fits.values()))
     lo_c, hi_c = fit0.coded_range
     numeric = [i for i, f in enumerate(factors) if f.kind == ds.NUMERIC]
@@ -2809,14 +2596,12 @@ def render_optimization() -> None:
         m_ed = st.data_editor(mdf, num_rows="fixed", key=f"bounds_mix_ed_{mix_sig}", hide_index=True,
                               width="stretch", disabled=["Componente"], column_config=labeled(mdf))
         ss["_opt_mix_bounds_df"] = m_ed
-        st.caption(T(f"A soma dos componentes é sempre {ds.mixture_total(factors):g}.",
-                     f"The components always add up to {ds.mixture_total(factors):g}."))
+        st.caption((f"The components always add up to {ds.mixture_total(factors):g}."))
     b_ed = None
     use_full = False
     if numeric:
         _ensure_widget("opt_use_full_region", False)
-        use_full = st.checkbox(T("Permitir toda a região experimentada (inclui pontos axiais do CCD)",
-                                 "Allow the whole experimental region (includes CCD axial points)"),
+        use_full = st.checkbox(("Allow the whole experimental region (includes CCD axial points)"),
                                key="opt_use_full_region")
         # Domain only — does not refit models or change desirability settings.
         b_lo, b_hi = opt.experimental_search_bounds(lo_c, hi_c, use_full_region=bool(use_full))
@@ -2840,36 +2625,29 @@ def render_optimization() -> None:
                               width="stretch", disabled=["Fator"], column_config=labeled(bdf))
         ss["_opt_num_bounds_df"] = b_ed
         if np.allclose(b_lo, np.maximum(lo_c, -1)) and np.allclose(b_hi, np.minimum(hi_c, 1)) and use_full:
-            st.caption(T(
-                "Nesta matriz a região observada já está em −1…+1; a caixa não amplia o domínio de busca.",
-                "In this design the observed region already lies in −1…+1; the checkbox does not widen the search domain."))
-        st.caption(T("Para fixar um fator, coloque o mesmo valor em mínimo e máximo.",
-                     "To hold a factor fixed, type the same value as minimum and maximum."))
+            st.caption(("In this design the observed region already lies in −1…+1; the checkbox does not widen the search domain."))
+        st.caption(("To hold a factor fixed, type the same value as minimum and maximum."))
     cat_levels = {}
     if cat:
         cc = st.columns(min(len(cat), 4))
         for n, i in enumerate(cat):
             f = factors[i]
-            sel = cc[n % len(cc)].multiselect(T(f"Níveis permitidos: {f.name}", f"Allowed levels: {f.name}"),
+            sel = cc[n % len(cc)].multiselect((f"Allowed levels: {f.name}"),
                                               f.levels, default=f.levels, key=f"opt_cat_{i}")
             cat_levels[i] = [f.levels.index(s) for s in sel] or list(range(len(f.levels)))
 
     estimand = "median"
     if any(f.transform != "Nenhuma" for f in fits.values()):
-        labels = {"median": T("Mediana (retransformação direta, padrão)", "Median (direct back-transform, default)"),
-                  "smearing": T("Média (smearing de Duan)", "Mean (Duan smearing)"),
-                  "normal": T("Média (erros normais na escala transformada)",
-                              "Mean (normal errors on the transformed scale)")}
-        estimand = st.radio(T("Respostas transformadas: os objetivos se referem à", "Transformed responses: goals refer to "
+        labels = {"median": ("Median (direct back-transform, default)"),
+                  "smearing": ("Mean (Duan smearing)"),
+                  "normal": ("Mean (normal errors on the transformed scale)")}
+        estimand = st.radio(("Transformed responses: goals refer to "
                               "the"), list(labels), format_func=labels.get, horizontal=True, key="opt_estimand")
-        st.caption(T("A retransformação direta de um modelo em ln(y), log10(y), raiz(y) ou 1/y estima a mediana "
-                     "condicional, não a média. Smearing: média sem supor distribuição (erros homocedásticos). "
-                     "Normal: supõe erros normais na escala transformada (não definida para 1/y).",
-                     "Directly back-transforming a model in ln(y), log10(y), sqrt(y) or 1/y estimates the conditional "
+        st.caption(("Directly back-transforming a model in ln(y), log10(y), sqrt(y) or 1/y estimates the conditional "
                      "median, not the mean. Smearing: mean without a distributional assumption (homoscedastic "
                      "errors). Normal: assumes normal errors on the transformed scale (undefined for 1/y)."))
 
-    if st.button(T("Otimizar", "Optimize"), type="primary"):
+    if st.button(("Optimize"), type="primary"):
         goals = {r["Resposta"]: opt.Goal(opt.GOALS[r["Objetivo"]], float(r["Limite inferior"]),
                                          float(r["Limite superior"]), float(r["Alvo"]), float(r["Peso"]),
                                          float(r["Importância"])) for _, r in g_ed.iterrows()}
@@ -2881,14 +2659,12 @@ def render_optimization() -> None:
                 upper[i] = factors[i].to_coded(float(ed["Máximo"].iloc[n]))
         bad = [g for g, v in goals.items() if v.kind != "none" and v.high <= v.low]
         if bad:
-            st.error(T("Limite superior deve ser maior que o inferior: ",
-                       "The upper limit must be greater than the lower one: ") + ", ".join(bad))
+            st.error(("The upper limit must be greater than the lower one: ") + ", ".join(bad))
         elif np.any(upper < lower):
-            st.error(T("Em cada fator, o máximo deve ser maior ou igual ao mínimo.",
-                       "For each factor, the maximum must be greater than or equal to the minimum."))
+            st.error(("For each factor, the maximum must be greater than or equal to the minimum."))
         else:
             try:
-                with st.spinner(T("Otimizando (até 100 soluções)...", "Optimizing (up to 100 solutions)...")):
+                with st.spinner(("Optimizing (up to 100 solutions)...")):
                     res, coded, report = opt.optimize_desirability_report(
                         fits, goals, lower, upper,
                         n_solutions=opt.DEFAULT_N_SOLUTIONS,
@@ -2908,14 +2684,10 @@ def render_optimization() -> None:
     res, coded, goals, lower, upper, report = ss.opt_result
     if len(coded[0]) != k:
         return
-    st.subheader(T("Soluções encontradas", "Solutions found"))
+    st.subheader(("Solutions found"))
     n_ret = int(report.parameters.get("n_returned", len(res)))
     n_ask = int(report.parameters.get("n_solutions", opt.DEFAULT_N_SOLUTIONS))
-    st.caption(T(
-        f"{n_ret} solução(ões) ranqueada(s) por desejabilidade global D "
-        f"(média geométrica ponderada pela **Importância**; pedido: até {n_ask}). "
-        "Solução 1 = melhor compromisso.",
-        f"{n_ret} solution(s) ranked by overall desirability D "
+    st.caption((f"{n_ret} solution(s) ranked by overall desirability D "
         f"(importance-weighted geometric mean; requested: up to {n_ask}). "
         "Solution 1 = best trade-off."))
     # Diagnose accidental D changes: last search box vs current checkbox domain.
@@ -2923,37 +2695,24 @@ def render_optimization() -> None:
     last_lo = np.asarray(lower, float)
     last_hi = np.asarray(upper, float)
     domain_same_as_checkbox = np.allclose(last_lo, cur_lo) and np.allclose(last_hi, cur_hi)
-    st.caption(T(
-        f"Última busca: use_full_region={bool((ss.get('opt_settings') or {}).get('use_full_region'))}; "
-        f"D = {float(res['Desejabilidade'].iloc[0]):.6g}. "
-        + ("A caixa atual aponta para o mesmo domínio codificado desta solução."
-           if domain_same_as_checkbox else
-           "A caixa/limites atuais diferem do domínio usado nesta solução — clique em Otimizar de novo "
-           "para recalcular (ou restaure os limites da tabela)."),
-        f"Last search: use_full_region={bool((ss.get('opt_settings') or {}).get('use_full_region'))}; "
+    st.caption((f"Last search: use_full_region={bool((ss.get('opt_settings') or {}).get('use_full_region'))}; "
         f"D = {float(res['Desejabilidade'].iloc[0]):.6g}. "
         + ("The current checkbox matches the coded domain of this solution."
            if domain_same_as_checkbox else
            "Current checkbox/limits differ from this solution's domain — click Optimize again "
            "(or restore the bounds table).")))
     if not report.feasible or res["Desejabilidade"].iloc[0] <= 0:
-        st.error(T("Nenhuma condição satisfaz todos os critérios ao mesmo tempo (D = 0). As linhas abaixo são apenas "
-                   "as aproximações mais próximas dos limites, não soluções. ",
-                   "No setting satisfies all criteria at the same time (D = 0). The rows below are only the closest "
+        st.error(("No setting satisfies all criteria at the same time (D = 0). The rows below are only the closest "
                    "approximations to the limits, not solutions. ") + report.message)
     elif not report.global_categorical_guarantee:
         st.warning(report.message)
     show_table(res)
-    st.caption(T(f"Busca: semente {report.seed}; combinações categóricas {report.n_combinations} "
-                 f"({report.categorical_search}, {report.n_combinations_optimized} otimizadas); "
-                 f"{report.n_candidates} candidatos válidos, {report.n_rejected} rejeitados por restrições.",
-                 f"Search: seed {report.seed}; categorical combinations {report.n_combinations} "
+    st.caption((f"Search: seed {report.seed}; categorical combinations {report.n_combinations} "
                  f"({report.categorical_search}, {report.n_combinations_optimized} optimized); "
                  f"{report.n_candidates} valid candidates, {report.n_rejected} rejected by constraints."))
     explain("solutions")
     best = coded[0]
-    st.markdown(T("**Previsões na melhor solução** (com intervalos de 95%)",
-                  "**Predictions at the best solution** (with 95% intervals)"))
+    st.markdown(("**Predictions at the best solution** (with 95% intervals)"))
     rows = [{"Resposta": name, **f.prediction_table(best[None, :]).iloc[0].to_dict()} for name, f in fits.items()]
     show_table(pd.DataFrame(rows))
     if any(f.transform != "Nenhuma" for f in fits.values()):
@@ -2962,16 +2721,16 @@ def render_optimization() -> None:
     if mixture and len(mix) >= 3:
         comps = vertex_selectors(factors, mix, "opt")
         show(pl.desirability_ternary(fits, goals, comps, best, best), "opt_dtern")
-        rsel = st.selectbox(T("Resposta no contorno", "Response on the contour"), list(fits), key="opt_resp_mix")
+        rsel = st.selectbox(("Response on the contour"), list(fits), key="opt_resp_mix")
         show(pl.mark_point(pl.ternary_contour(fits[rsel], comps, best, show_points=False), fits[rsel], best, comps),
              f"opt_tern_{rsel}")
-        st.caption(T("Gráficos com os demais componentes", "Charts with the other components")
-                   + (T(" e os fatores de processo", " and the process factors") if numeric or cat else "")
-                   + T(" fixos na melhor solução.", " held at the best solution."))
+        st.caption(("Charts with the other components")
+                   + ((" and the process factors") if numeric or cat else "")
+                   + (" held at the best solution."))
     if len(numeric) >= 2:
         sc = st.columns(2)
-        i = sc[0].selectbox(T("Eixo X", "X axis"), numeric, format_func=lambda v: factors[v].name, key="opt_x")
-        j = sc[1].selectbox(T("Eixo Y", "Y axis"), [v for v in numeric if v != i],
+        i = sc[0].selectbox(("X axis"), numeric, format_func=lambda v: factors[v].name, key="opt_x")
+        j = sc[1].selectbox(("Y axis"), [v for v in numeric if v != i],
                             format_func=lambda v: factors[v].name, key="opt_y")
         lo_plot = np.where(upper - lower > 1e-12, lower, fit0.coded_range[0])
         hi_plot = np.where(upper - lower > 1e-12, upper, fit0.coded_range[1])
@@ -2979,14 +2738,14 @@ def render_optimization() -> None:
         with g1:
             show(pl.desirability_contour(fits, goals, i, j, best, lo_plot, hi_plot, best), "opt_dcont")
         with g2:
-            rsel = st.selectbox(T("Resposta no contorno", "Response on the contour"), list(fits), key="opt_resp_proc")
+            rsel = st.selectbox(("Response on the contour"), list(fits), key="opt_resp_proc")
             show(pl.mark_point(pl.contour_plot(fits[rsel], i, j, best, show_points=False), fits[rsel], best, (i, j)),
                  f"opt_cont_{rsel}")
-        st.caption(T("Gráficos com os demais fatores", "Charts with the other factors")
-                   + (T(" e a mistura", " and the blend") if mixture else "")
-                   + T(" fixos na melhor solução.", " held at the best solution."))
-    st.download_button(T("Baixar resultados da otimização (Excel)", "Download optimization results (Excel)"),
-                       to_excel({"Otimização": res}), T("otimizacao.xlsx", "optimization.xlsx"))
+        st.caption(("Charts with the other factors")
+                   + ((" and the blend") if mixture else "")
+                   + (" held at the best solution."))
+    st.download_button(("Download optimization results (Excel)"),
+                       to_excel({"Otimização": res}), ("optimization.xlsx"))
     _render_manual_candidate_evaluation(
         fits=fits, factors=factors, goals=goals, coded_solutions=coded, opt_table=res)
 
@@ -3001,11 +2760,8 @@ def _render_manual_candidate_evaluation(
 ) -> None:
     """Evaluate a user-defined factor setting with the same models/goals as the last optimization."""
     st.divider()
-    st.subheader(T("Avaliação manual de candidato", "Manual Candidate Evaluation"))
-    st.markdown(T(
-        "Informe ajustes práticos (valores arredondados ou convenientes) e calcule as previsões e a "
-        "desejabilidade **com os mesmos modelos e objetivos da otimização**. Isto **não** roda uma nova busca.",
-        "Enter practical settings (rounded or convenient values) and compute predictions and desirability "
+    st.subheader(("Manual Candidate Evaluation"))
+    st.markdown(("Enter practical settings (rounded or convenient values) and compute predictions and desirability "
         "**with the same models and goals as the optimization**. This does **not** run a new search."))
 
     coded_solutions = np.atleast_2d(np.asarray(coded_solutions, float))
@@ -3013,12 +2769,11 @@ def _render_manual_candidate_evaluation(
     labels = []
     for i in range(n_sol):
         d_i = float(opt_table["Desejabilidade"].iloc[i]) if "Desejabilidade" in opt_table.columns else float("nan")
-        labels.append(T(f"Solução {i + 1} (D = {d_i:.4g})", f"Solution {i + 1} (D = {d_i:.4g})"))
+        labels.append((f"Solution {i + 1} (D = {d_i:.4g})"))
     ref_idx = st.selectbox(
-        T("Candidato de referência (otimizador)", "Reference candidate (optimizer)"),
+        ("Reference candidate (optimizer)"),
         list(range(n_sol)), format_func=lambda i: labels[i], key="manual_cand_ref_idx",
-        help=T("Os campos abaixo são inicializados com esta solução; a comparação usa a mesma referência.",
-               "Inputs below are seeded from this solution; the comparison uses the same reference."))
+        help=("Inputs below are seeded from this solution; the comparison uses the same reference."))
     ref_x = np.asarray(coded_solutions[int(ref_idx)], float)
     seed_sig = f"{ref_idx}|{'|'.join(f'{v:.8g}' for v in ref_x)}|{len(factors)}"
     force_inputs = bool(ss.pop("_manual_cand_force_inputs", False))
@@ -3048,7 +2803,7 @@ def _render_manual_candidate_evaluation(
         # Drop previous evaluation when the reference solution changes.
         ss.pop("manual_candidate_eval", None)
 
-    st.markdown("**" + T("Ajustes do candidato", "Candidate settings") + "**")
+    st.markdown("**" + ("Candidate settings") + "**")
     ncols = min(3, max(1, len(factors)))
     cols = st.columns(ncols)
     actual: dict = {}
@@ -3075,31 +2830,24 @@ def _render_manual_candidate_evaluation(
                 f"{f.name}{unit}",
                 key=key,
                 format="%.10g",
-                help=T(f"Limites do fator: [{lo:g}, {hi:g}]{unit}.",
-                       f"Factor bounds: [{lo:g}, {hi:g}]{unit}."),
+                help=(f"Factor bounds: [{lo:g}, {hi:g}]{unit}."),
             )
             actual[f.name] = float(val)
             if float(val) < lo - 1e-12 or float(val) > hi + 1e-12:
-                range_msgs.append(T(
-                    f"{f.name}: {float(val):g} fora de [{lo:g}, {hi:g}].",
-                    f"{f.name}: {float(val):g} outside [{lo:g}, {hi:g}]."))
+                range_msgs.append((f"{f.name}: {float(val):g} outside [{lo:g}, {hi:g}]."))
             # Gradient / coded-scale hint
             if "gradiente" in f.name.lower() or "gradient" in f.name.lower():
                 info = opt.gradient_setting_display(
                     f, float(f.to_coded(float(val))),
                     profile_map=ss.get("gradient_profiles"))
                 if info.get("profile"):
-                    col.caption(T("Perfil ACN: ", "ACN profile: ") + str(info["profile"]))
+                    col.caption(("ACN profile: ") + str(info["profile"]))
                 else:
-                    col.caption(T(
-                        f"Valor na escala do fator (natural={info['natural']:.4g}; "
-                        f"codificado={info['coded']:.4g}). Sem perfil %ACN×tempo no projeto.",
-                        f"Factor-scale value (natural={info['natural']:.4g}; "
+                    col.caption((f"Factor-scale value (natural={info['natural']:.4g}; "
                         f"coded={info['coded']:.4g}). No %ACN×time profile in the project."))
 
     if range_msgs:
-        st.warning(T("Valores fora dos limites do fator:\n- ",
-                     "Values outside factor bounds:\n- ") + "\n- ".join(range_msgs))
+        st.warning(("Values outside factor bounds:\n- ") + "\n- ".join(range_msgs))
 
     estimand = str((ss.get("opt_settings") or {}).get("estimand") or "median")
     criteria = None
@@ -3107,7 +2855,7 @@ def _render_manual_candidate_evaluation(
     if rs.get("criteria"):
         criteria = list(rs["criteria"])
 
-    if st.button(T("Avaliar candidato", "Evaluate candidate"), key="manual_cand_go",
+    if st.button(("Evaluate candidate"), key="manual_cand_go",
                  type="primary"):
         result = opt.evaluate_manual_candidate(
             fits, goals, factors, actual,
@@ -3140,28 +2888,26 @@ def _render_manual_candidate_evaluation(
             st.error(result.message)
         return
 
-    st.markdown("**" + T("Configuração do candidato", "Candidate settings") + "**")
+    st.markdown("**" + ("Candidate settings") + "**")
     show_table(pd.DataFrame([result.actual]))
 
     c1, c2, c3 = st.columns(3)
     c1.metric("D", f"{result.D:.6g}")
-    c2.metric(T("Viabilidade (D > 0)", "Feasibility (D > 0)"),
-              T("Viável", "Feasible") if result.feasible else T("Inviável", "Infeasible"))
+    c2.metric(("Feasibility (D > 0)"),
+              ("Feasible") if result.feasible else ("Infeasible"))
     if result.acceptance_ok is None:
-        acc_label = T("N/A", "N/A")
+        acc_label = ("N/A")
     else:
-        acc_label = T("Passa", "Pass") if result.acceptance_ok else T("Falha", "Fail")
-    c3.metric(T("Critérios de aceitação", "Acceptance criteria"), acc_label)
+        acc_label = ("Pass") if result.acceptance_ok else ("Fail")
+    c3.metric(("Acceptance criteria"), acc_label)
     st.caption(result.message)
     if result.D <= 0 and result.zero_d_responses:
-        st.warning(T(
-            "Respostas com d = 0 (zeram a desejabilidade global): ",
-            "Responses with d = 0 (drive overall desirability to zero): ")
+        st.warning(("Responses with d = 0 (drive overall desirability to zero): ")
             + ", ".join(result.zero_d_responses))
     for note in result.gradient_notes:
         st.caption(note)
 
-    st.markdown("**" + T("Respostas previstas", "Predicted responses") + "**")
+    st.markdown("**" + ("Predicted responses") + "**")
     rows = []
     for name in fits:
         rel = result.reliability.get(name, "")
@@ -3169,7 +2915,7 @@ def _render_manual_candidate_evaluation(
             "Resposta": name,
             "Previsto": result.predictions.get(name, np.nan),
             "d individual": result.individual_d.get(name, np.nan),
-            "Aceitação": result.acceptance.get(name, T("N/A", "N/A")),
+            "Aceitação": result.acceptance.get(name, ("N/A")),
             "Confiabilidade": rel,
         })
     show_table(pd.DataFrame(rows))
@@ -3177,9 +2923,7 @@ def _render_manual_candidate_evaluation(
     bad_rel = [n for n, r in result.reliability.items()
                if r in (rob.MARGINAL, rob.UNRELIABLE)]
     if bad_rel:
-        st.warning(T(
-            "Confiabilidade do modelo — trate como exploratório quando não for 'reliable': ",
-            "Model reliability — treat as exploratory when not 'reliable': ")
+        st.warning(("Model reliability — treat as exploratory when not 'reliable': ")
             + ", ".join(f"{n} ({result.reliability[n]})" for n in bad_rel))
         for n in bad_rel:
             reasons = result.reliability_notes.get(n) or []
@@ -3200,36 +2944,29 @@ def _render_manual_candidate_evaluation(
         ref_feasible=ref_eval.feasible if ref_eval.ok else None,
     )
 
-    st.markdown("**" + T("Comparação com o otimizador", "Comparison with optimizer") + "**")
+    st.markdown("**" + ("Comparison with optimizer") + "**")
     d_abs = cmp.get("delta_D", float("nan"))
     d_rel = cmp.get("delta_D_rel", float("nan"))
-    st.caption(T(
-        f"ΔD = {d_abs:+.6g} (relativo {d_rel:+.2%} vs D do otimizador {cmp.get('ref_D', float('nan')):.6g}).",
-        f"ΔD = {d_abs:+.6g} (relative {d_rel:+.2%} vs optimizer D {cmp.get('ref_D', float('nan')):.6g})."))
+    st.caption((f"ΔD = {d_abs:+.6g} (relative {d_rel:+.2%} vs optimizer D {cmp.get('ref_D', float('nan')):.6g})."))
     fac_rows = []
     for f in factors:
         fac_rows.append({
             "Fator": f.name,
-            T("Otimizador", "Optimizer"): cmp["ref_actual"].get(f.name),
-            T("Manual", "Manual"): cmp["manual_actual"].get(f.name),
+            ("Optimizer"): cmp["ref_actual"].get(f.name),
+            ("Manual"): cmp["manual_actual"].get(f.name),
         })
     show_table(pd.DataFrame(fac_rows))
     resp_rows = []
     for name in fits:
         resp_rows.append({
             "Resposta": name,
-            T("Prev. otimizador", "Pred. optimizer"): cmp["ref_predictions"].get(name, np.nan),
-            T("Prev. manual", "Pred. manual"): cmp["manual_predictions"].get(name, np.nan),
+            ("Pred. optimizer"): cmp["ref_predictions"].get(name, np.nan),
+            ("Pred. manual"): cmp["manual_predictions"].get(name, np.nan),
             "d opt": cmp["ref_individual_d"].get(name, np.nan),
             "d manual": cmp["manual_individual_d"].get(name, np.nan),
         })
     show_table(pd.DataFrame(resp_rows))
-    st.caption(T(
-        f"Viabilidade — otimizador: "
-        f"{'viável' if cmp.get('ref_feasible') else 'inviável'}; "
-        f"manual: {'viável' if cmp.get('manual_feasible') else 'inviável'}. "
-        "A caixa de região experimental não entra nesta avaliação pontual.",
-        f"Feasibility — optimizer: "
+    st.caption((f"Feasibility — optimizer: "
         f"{'feasible' if cmp.get('ref_feasible') else 'infeasible'}; "
         f"manual: {'feasible' if cmp.get('manual_feasible') else 'infeasible'}. "
         "The experimental-region checkbox does not affect this point evaluation."))
@@ -3238,9 +2975,8 @@ def _render_manual_candidate_evaluation(
 with tab_opt:
     # Theme + section helper only; optimization controls/layout unchanged.
     _plan_section(
-        T("Otimização", "Optimization"),
-        T("Defina objetivos, pesos e a região de busca; a solução usa a desejabilidade global D.",
-          "Set goals, weights and the search region; the solution uses overall desirability D."))
+        ("Optimization"),
+        ("Set goals, weights and the search region; the solution uses overall desirability D."))
     render_optimization()
 
 
@@ -3296,7 +3032,7 @@ def _robust_criteria_editor(fits: dict) -> list[rob.AcceptanceCriterion]:
         ss["_robust_crit_df"] = cdf
 
     mode_opts = list(rob.MODES)
-    mode_fmt = {m: T(*rob.MODE_LABELS[m]) for m in mode_opts}
+    mode_fmt = {m: rob.MODE_LABELS[m] for m in mode_opts}
     ed = st.data_editor(
         cdf, num_rows="fixed", key=f"robust_crit_ed_{sig}", hide_index=True, width="stretch",
         disabled=["Resposta"],
@@ -3312,10 +3048,7 @@ def _robust_criteria_editor(fits: dict) -> list[rob.AcceptanceCriterion]:
     )
     ss["_robust_crit_df"] = ed
     criteria = rob.criteria_from_frame(ed)
-    st.caption(T(
-        "Importância é só para ranqueamento/visualização — não entra em desejabilidade global nem substitui "
-        "aceitação. Critérios incompletos (limites em branco) ficam inativos na análise até serem preenchidos.",
-        "Importance is for ranking/visualization only — it does not enter overall desirability or replace "
+    st.caption(("Importance is for ranking/visualization only — it does not enter overall desirability or replace "
         "acceptance. Incomplete criteria (blank limits) stay out of the analysis until filled in."))
     return criteria
 
@@ -3331,40 +3064,36 @@ def _robust_region_controls(factors, design_Xc):
     except (TypeError, ValueError):
         ss["robust_n_levels"] = 11
     n_levels = int(c1.number_input(
-        T("Níveis por fator contínuo", "Levels per continuous factor"),
+        ("Levels per continuous factor"),
         min_value=3, max_value=50, key="robust_n_levels",
-        help=T("A grade é limitada automaticamente (~40 mil pontos) para manter o cálculo viável.",
-               "The grid is capped automatically (~40k points) to keep computation tractable.")))
+        help=("The grid is capped automatically (~40k points) to keep computation tractable.")))
     mode_labels = {
-        rob.MEAN_MODE: T("Média prevista", "Predicted mean"),
-        rob.CONSERVATIVE_MODE: T("Conservador (IP 95%)", "Conservative (95% PI)"),
+        rob.MEAN_MODE: ("Predicted mean"),
+        rob.CONSERVATIVE_MODE: ("Conservative (95% PI)"),
     }
     _ensure_widget("robust_mode", saved.get("mode", rob.MEAN_MODE))
     if ss["robust_mode"] not in mode_labels:
         ss["robust_mode"] = rob.MEAN_MODE
-    mode = c2.selectbox(T("Modo de aceitação", "Acceptance mode"), list(mode_labels),
+    mode = c2.selectbox(("Acceptance mode"), list(mode_labels),
                         format_func=mode_labels.get, key="robust_mode",
-                        help=T("Média: a predição pontual deve passar. Conservador: o intervalo de predição "
-                               "de 95% deve caber nos limites. IC ≠ IP.",
-                               "Mean: the point prediction must pass. Conservative: the 95% prediction "
+                        help=("Mean: the point prediction must pass. Conservative: the 95% prediction "
                                "interval must lie within limits. CI ≠ PI."))
     _ensure_widget("robust_bound_units", "real")
-    units = c3.radio(T("Exibir limites em", "Show bounds in"),
-                     ["real", "coded"], format_func=lambda u: T("Unidades reais", "Actual units")
-                     if u == "real" else T("Codificado (−1…+1)", "Coded (−1…+1)"),
+    units = c3.radio(("Show bounds in"),
+                     ["real", "coded"], format_func=lambda u: ("Actual units")
+                     if u == "real" else ("Coded (−1…+1)"),
                      horizontal=True, key="robust_bound_units")
 
     lower = np.array(saved["lower"], float) if saved.get("lower") is not None and len(saved["lower"]) == k \
         else design_lo.copy()
     upper = np.array(saved["upper"], float) if saved.get("upper") is not None and len(saved["upper"]) == k \
         else design_hi.copy()
-    st.markdown("**" + T("Região investigada (não extrapola além do experimento)",
-                         "Investigated region (no silent extrapolation beyond the experiment)") + "**")
+    st.markdown("**" + ("Investigated region (no silent extrapolation beyond the experiment)") + "**")
     cols = st.columns(min(4, max(1, k)))
     for i, f in enumerate(factors):
         col = cols[i % len(cols)]
         if f.is_categorical:
-            col.caption(f"{f.name}: " + T("níveis categóricos (discretos)", "categorical levels (discrete)"))
+            col.caption(f"{f.name}: " + ("categorical levels (discrete)"))
             continue
         lo_key, hi_key = f"robust_lo_{units}_{i}", f"robust_hi_{units}_{i}"
         lo_r, hi_r = float(f.to_real(design_lo[i])), float(f.to_real(design_hi[i]))
@@ -3403,9 +3132,9 @@ def _robust_ref_point(factors, lower, upper, *, key_prefix: str = "robust_ref"):
             center[i] = 0.5 * (lower[i] + upper[i])
     opt_best = _robust_opt_best_coded()
     opts = {
-        "center": T("Centro da região investigada", "Center of investigated region"),
-        "opt": T("Ótimo da desejabilidade (referência)", "Desirability optimum (reference)"),
-        "custom": T("Valores personalizados", "Custom values"),
+        "center": ("Center of investigated region"),
+        "opt": ("Desirability optimum (reference)"),
+        "custom": ("Custom values"),
     }
     if opt_best is None or len(opt_best) != k:
         opts.pop("opt", None)
@@ -3413,7 +3142,7 @@ def _robust_ref_point(factors, lower, upper, *, key_prefix: str = "robust_ref"):
     _ensure_widget(mode_key, "center")
     if ss[mode_key] not in opts:
         ss[mode_key] = "center"
-    mode = st.radio(T("Ponto de referência / fatores fixos", "Reference point / fixed factors"),
+    mode = st.radio(("Reference point / fixed factors"),
                     list(opts), format_func=opts.get, horizontal=True, key=mode_key)
     if mode == "opt" and opt_best is not None:
         ref = np.asarray(opt_best, float).copy()
@@ -3450,9 +3179,9 @@ def _run_design_space(fits, criteria, factors, lower, upper, n_levels, mode):
     n_use = rob.auto_levels(sum(1 for f in factors if not f.is_categorical), n_levels)
     Xc = rob.build_prediction_grid(factors, lower, upper, n_levels=n_levels)
     if len(Xc) == 0:
-        st.error(T("Grade de predição vazia.", "Empty prediction grid."))
+        st.error(("Empty prediction grid."))
         return None
-    with st.spinner(T(f"Avaliando {len(Xc)} pontos…", f"Evaluating {len(Xc)} points…")):
+    with st.spinner((f"Evaluating {len(Xc)} points…")):
         result = rob.evaluate_design_space(
             fits, criteria, Xc, design_Xc, factors, mode=mode,
             design_kind=kind, n_levels_used=n_use)
@@ -3470,78 +3199,62 @@ def _run_design_space(fits, criteria, factors, lower, upper, n_levels, mode):
 def render_robustness() -> None:
     fits, auto_fitted = current_fits()
     if not fits:
-        st.info(T("Preencha resultados e ajuste modelos na aba **3. Análise** (ou deixe o modelo sugerido).",
-                  "Fill in results and fit models in tab **3. Analysis** (or use the suggested model)."))
+        st.info(("Fill in results and fit models in tab **3. Analysis** (or use the suggested model)."))
         return
     if auto_fitted:
-        st.info(T("Usando modelo sugerido para: ", "Using suggested model for: ") + ", ".join(auto_fitted)
-                + T(". Modelos da Análise têm prioridade.", ". Analysis models take priority."))
+        st.info(("Using suggested model for: ") + ", ".join(auto_fitted)
+                + (". Analysis models take priority."))
 
-    st.markdown(T(
-        "Este módulo avalia **aceitação analítica simultânea** a partir das superfícies ajustadas. "
-        "É independente da desejabilidade global (aba 4): alto D **não** implica robustez.",
-        "This module evaluates **simultaneous analytical acceptance** from the fitted surfaces. "
+    st.markdown(("This module evaluates **simultaneous analytical acceptance** from the fitted surfaces. "
         "It is independent of overall desirability (tab 4): high D does **not** imply robustness."))
-    st.caption(T(
-        "Predições são médias entre blocos (bloco como efeito nuisance). Pontos fora da região "
-        "experimental suportada (ex.: cantos não cobertos por Box–Behnken) não são classificados "
-        "como robustos com confiança. A % de pontos aceitáveis descreve a grade — não é probabilidade.",
-        "Predictions are block-averaged (block as a nuisance effect). Points outside the supported "
+    st.caption(("Predictions are block-averaged (block as a nuisance effect). Points outside the supported "
         "experimental region (e.g. corners not covered by Box–Behnken) are not classified as "
         "confidently robust. The % of acceptable points describes the grid — not a probability."))
 
     factors = ss.factors
     design_Xc = _robust_design_Xc()
     t_crit, t_space, t_viz, t_bound, t_conf, t_rep = st.tabs([
-        T("Critérios de aceitação", "Acceptance Criteria"),
-        T("Análise do espaço de projeto", "Design Space Analysis"),
-        T("Visualização da robustez", "Robustness Visualization"),
-        T("Condições de contorno", "Boundary Conditions"),
-        T("Corridas de confirmação", "Confirmation Runs"),
-        T("Exportar relatório", "Export Report"),
+        ("Acceptance Criteria"),
+        ("Design Space Analysis"),
+        ("Robustness Visualization"),
+        ("Boundary Conditions"),
+        ("Confirmation Runs"),
+        ("Export Report"),
     ])
 
     with t_crit:
         _plan_section(
-            T("Critérios de aceitação por resposta", "Acceptance criteria per response"),
-            T("Defina modo e limites. Nenhum exemplo de domínio é pré-carregado; "
-              "limites não definidos ficam em branco e o critério começa inativo.",
-              "Set mode and limits. No domain example is preloaded; "
+            ("Acceptance criteria per response"),
+            ("Set mode and limits. No domain example is preloaded; "
               "undefined limits stay blank and the criterion starts inactive."))
         criteria = _robust_criteria_editor(fits)
         avail = rob.classify_models(fits, criteria)
         not_definitive = [a for a in avail.values() if not a.design_space_ok]
         if not_definitive:
-            st.warning(T(
-                "Critérios ativos sem modelo **reliable** (marginal ou unreliable): ",
-                "Active criteria without a **reliable** model (marginal or unreliable): ")
+            st.warning(("Active criteria without a **reliable** model (marginal or unreliable): ")
                 + ", ".join(f"{a.response} [{a.reliability}]" for a in not_definitive))
-            st.caption(T(
-                "Robustez **definitiva** do espaço de projeto exige que todos os critérios "
-                "obrigatórios tenham modelo reliable. Modelos marginais ficam só para exploração; "
-                "unreliable não entram na aceitação por predição. IP ok exige modelo reliable.",
-                "A **definitive** Design Space robustness claim requires every mandatory criterion "
+            st.caption(("A **definitive** Design Space robustness claim requires every mandatory criterion "
                 "to have a reliable model. Marginal models are exploratory only; unreliable models "
                 "are excluded from prediction-based acceptance. IP ok requires a reliable model."))
-        st.markdown("**" + T("Status diagnóstico dos modelos", "Model diagnostic status") + "**")
+        st.markdown("**" + ("Model diagnostic status") + "**")
         show_table(rob.model_status_table(fits, criteria))
         for a in avail.values():
-            label = {"reliable": T("confiável", "reliable"),
-                     "marginal": T("marginal", "marginal"),
-                     "unreliable": T("não confiável", "unreliable")}.get(a.reliability, a.reliability)
+            label = {"reliable": ("reliable"),
+                     "marginal": ("marginal"),
+                     "unreliable": ("unreliable")}.get(a.reliability, a.reliability)
             st.caption(f"• {a.response}: **{label}**"
                        + (f" — {'; '.join(a.reliability_reasons)}" if a.reliability_reasons else ""))
             for w in a.warnings:
                 if w not in a.reliability_reasons:
                     st.caption(f"  ⚠️ {w}")
-        if st.button(T("Salvar critérios no projeto", "Save criteria to project"), key="robust_save_crit"):
+        if st.button(("Save criteria to project"), key="robust_save_crit"):
             ss.robust_settings = {
                 **(ss.robust_settings or {}),
                 "criteria": criteria,
                 "criteria_table": rob.criteria_to_frame(criteria),
             }
             mark_dirty()
-            st.success(T("Critérios salvos.", "Criteria saved."))
+            st.success(("Criteria saved."))
 
     # Shared criteria from editor buffer or settings.
     if "_robust_crit_df" in ss and isinstance(ss["_robust_crit_df"], pd.DataFrame):
@@ -3553,11 +3266,10 @@ def render_robustness() -> None:
 
     with t_space:
         _plan_section(
-            T("Grade de predição e aceitação simultânea", "Prediction grid and simultaneous acceptance"),
-            T("Um ponto só é aceitável se TODOS os critérios ativos completos forem satisfeitos.",
-              "A point is acceptable only if ALL complete active criteria are satisfied."))
+            ("Prediction grid and simultaneous acceptance"),
+            ("A point is acceptable only if ALL complete active criteria are satisfied."))
         lower, upper, n_levels, mode, design_lo, design_hi = _robust_region_controls(factors, design_Xc)
-        if st.button(T("Calcular espaço de projeto", "Compute design space"), key="robust_go_space"):
+        if st.button(("Compute design space"), key="robust_go_space"):
             _run_design_space(fits, criteria, factors, lower, upper, n_levels, mode)
 
         result = ss.get("robust_result")
@@ -3567,48 +3279,36 @@ def render_robustness() -> None:
             n = result.n_points
             frac = result.acceptance_fraction(confident_only=True)
             if not result.evaluable:
-                st.error(T(
-                    "Sem classificação robusta **definitiva**: critérios obrigatórios com modelo "
-                    "marginal ou unreliable. Nenhum ponto é classificado como robusto definitivo "
-                    "(mapas exploratórios de modelos marginais podem ainda aparecer).",
-                    "No **definitive** robust classification: mandatory criteria use a marginal "
+                st.error(("No **definitive** robust classification: mandatory criteria use a marginal "
                     "or unreliable model. No point is classified as definitively robust "
                     "(exploratory maps for marginal models may still appear)."))
             c = st.columns(4)
-            c[0].metric(T("Pontos na grade", "Grid points"), n)
-            c[1].metric(T("% aceitável (com suporte)", "% acceptable (supported)"),
+            c[0].metric(("Grid points"), n)
+            c[1].metric(("% acceptable (supported)"),
                         f"{100 * frac:.1f}%" if np.isfinite(frac) else "—")
-            c[2].metric(T("% aceitável (só critério)", "% acceptable (criteria only)"),
+            c[2].metric(("% acceptable (criteria only)"),
                         f"{100 * float(np.mean(result.overall)):.1f}%" if n and result.evaluable else "—")
-            c[3].metric(T("Respostas ativas", "Active responses"),
+            c[3].metric(("Active responses"),
                         len(rob.active_complete_criteria(criteria)))
-            st.warning(T(
-                "A porcentagem acima descreve a grade numérica avaliada. Não interprete como "
-                "probabilidade de que o método seja robusto na prática.",
-                "The percentage above describes the evaluated numerical grid. Do not interpret it as "
+            st.warning(("The percentage above describes the evaluated numerical grid. Do not interpret it as "
                 "a probability that the method is robust in practice."))
             fail_df = rob.failure_attribution(result, criteria)
             if len(fail_df):
-                st.markdown("**" + T("Falhas por resposta (modo média prevista)",
-                                     "Failures per response (predicted-mean mode)") + "**")
+                st.markdown("**" + ("Failures per response (predicted-mean mode)") + "**")
                 show_table(fail_df)
                 top = fail_df.iloc[0]
-                st.info(T(f"Resposta que mais limita: **{top['Resposta']}** "
-                          f"({top['% falhas']:.1f}% dos pontos).",
-                          f"Most limiting response: **{top['Resposta']}** "
+                st.info((f"Most limiting response: **{top['Resposta']}** "
                           f"({top['% falhas']:.1f}% of points)."))
             if result.unavailable:
-                st.markdown("**" + T("Modelos excluídos / não confiáveis",
-                                     "Excluded / unreliable models") + "**")
+                st.markdown("**" + ("Excluded / unreliable models") + "**")
                 for u in result.unavailable:
                     st.write(f"- {u.response} [{u.reliability}]: "
-                             + (u.reason or T("IP indisponível no modo conservador",
-                                              "PI unavailable in conservative mode")))
+                             + (u.reason or ("PI unavailable in conservative mode")))
             if result.model_report:
-                st.markdown("**" + T("Modelo usado por resposta", "Model used per response") + "**")
+                st.markdown("**" + ("Model used per response") + "**")
                 show_table(rob.model_status_table(fits, criteria))
 
-            st.subheader(T("Resumo no ponto de referência", "Summary at reference point"))
+            st.subheader(("Summary at reference point"))
             ref = _robust_ref_point(factors, lower, upper, key_prefix="robust_ref_space")
             summ = rob.summary_at_point(fits, criteria, ref, design_Xc, factors, mode=mode,
                                         design_kind=getattr(ss.design_info, "kind", None) if ss.design_info else None)
@@ -3616,41 +3316,35 @@ def render_robustness() -> None:
                                   "lower": lower, "upper": upper, "mode": mode, "n_levels": n_levels,
                                   "criteria": criteria, "criteria_table": rob.criteria_to_frame(criteria)}
             m1, m2, m3, m4 = st.columns(4)
-            m1.metric(T("Avaliável", "Evaluable"),
-                      T("Sim", "Yes") if summ.get("evaluable", True) else T("Não", "No"))
-            m2.metric(T("Aceitação simultânea", "Simultaneous acceptance"),
-                      T("Sim", "Yes") if summ["overall"] else T("Não", "No"))
-            m3.metric(T("Robusto com suporte", "Confidently robust"),
-                      T("Sim", "Yes") if summ["confident"] else T("Não", "No"))
-            m4.metric(T("Suporte experimental", "Experimental support"), summ["support"])
+            m1.metric(("Evaluable"),
+                      ("Yes") if summ.get("evaluable", True) else ("No"))
+            m2.metric(("Simultaneous acceptance"),
+                      ("Yes") if summ["overall"] else ("No"))
+            m3.metric(("Confidently robust"),
+                      ("Yes") if summ["confident"] else ("No"))
+            m4.metric(("Experimental support"), summ["support"])
             if summ["limiting"]:
-                st.caption(T(f"Resposta limitante neste ponto: {summ['limiting']}",
-                             f"Limiting response at this point: {summ['limiting']}"))
+                st.caption((f"Limiting response at this point: {summ['limiting']}"))
             show_table(summ["table"])
-            st.caption(T("Condição (unidades reais): ", "Condition (actual units): ")
+            st.caption(("Condition (actual units): ")
                        + ", ".join(f"{k}={v}" for k, v in summ["real"].items()))
 
             # Compare with desirability optimum if present.
             opt_x = _robust_opt_best_coded()
             if opt_x is not None and len(opt_x) == len(factors):
-                st.markdown("**" + T("Comparação com o ótimo de desejabilidade",
-                                     "Comparison with the desirability optimum") + "**")
-                st.caption(T("Apenas referência — o ótimo de D não define a região robusta.",
-                             "Reference only — the D optimum does not define the robust region."))
+                st.markdown("**" + ("Comparison with the desirability optimum") + "**")
+                st.caption(("Reference only — the D optimum does not define the robust region."))
                 osum = rob.summary_at_point(fits, criteria, opt_x, design_Xc, factors, mode=mode,
                                             design_kind=getattr(ss.design_info, "kind", None) if ss.design_info else None)
                 show_table(osum["table"])
 
     with t_viz:
         _plan_section(
-            T("Mapas de contorno (dois fatores; demais fixos)",
-              "Contour maps (two factors; others held fixed)"),
-            T("Um contorno 2D não representa todo o espaço experimental.",
-              "A 2D contour does not represent the entire experimental space."))
+            ("Contour maps (two factors; others held fixed)"),
+            ("A 2D contour does not represent the entire experimental space."))
         result = ss.get("robust_result")
         if result is None:
-            st.info(T("Calcule o espaço de projeto na aba anterior.",
-                      "Compute the design space in the previous tab."))
+            st.info(("Compute the design space in the previous tab."))
         else:
             rs = ss.robust_settings or {}
             lower = np.asarray(rs.get("lower", result.Xc.min(axis=0)), float)
@@ -3659,8 +3353,7 @@ def render_robustness() -> None:
             ref = _robust_ref_point(factors, lower, upper, key_prefix="robust_ref_viz")
             num_idx = [i for i, f in enumerate(factors) if not f.is_categorical]
             if len(num_idx) < 2:
-                st.warning(T("É preciso pelo menos dois fatores contínuos para o contorno.",
-                             "At least two continuous factors are required for the contour."))
+                st.warning(("At least two continuous factors are required for the contour."))
             else:
                 c1, c2 = st.columns(2)
                 lab = {i: factors[i].name for i in num_idx}
@@ -3670,31 +3363,30 @@ def render_robustness() -> None:
                     ss["robust_viz_x"] = num_idx[0]
                 if ss["robust_viz_y"] not in num_idx or ss["robust_viz_y"] == ss["robust_viz_x"]:
                     ss["robust_viz_y"] = next(i for i in num_idx if i != ss["robust_viz_x"])
-                ix = c1.selectbox(T("Fator X", "X factor"), num_idx, format_func=lab.get, key="robust_viz_x")
-                iy = c2.selectbox(T("Fator Y", "Y factor"), [i for i in num_idx if i != ix],
+                ix = c1.selectbox(("X factor"), num_idx, format_func=lab.get, key="robust_viz_x")
+                iy = c2.selectbox(("Y factor"), [i for i in num_idx if i != ix],
                                   format_func=lab.get, key="robust_viz_y")
                 viz_modes = {
-                    "overall": T("Aceitação simultânea", "Simultaneous acceptance"),
-                    "response": T("Aceitação de uma resposta", "Single-response acceptance"),
-                    "pred": T("Valor previsto", "Predicted value"),
-                    "pi_width": T("Incerteza (amplitude do IP)", "Uncertainty (PI width)"),
-                    "support": T("Suporte experimental", "Experimental support"),
+                    "overall": ("Simultaneous acceptance"),
+                    "response": ("Single-response acceptance"),
+                    "pred": ("Predicted value"),
+                    "pi_width": ("Uncertainty (PI width)"),
+                    "support": ("Experimental support"),
                 }
-                vm = st.selectbox(T("Mapa", "Map"), list(viz_modes), format_func=viz_modes.get,
+                vm = st.selectbox(("Map"), list(viz_modes), format_func=viz_modes.get,
                                   key="robust_viz_kind")
                 active_names = [c.response for c in rob.active_complete_criteria(criteria)
                                 if c.response in fits]
                 rsel = active_names[0] if active_names else list(fits)[0]
                 if vm in ("response", "pred", "pi_width"):
-                    rsel = st.selectbox(T("Resposta", "Response"), active_names or list(fits),
+                    rsel = st.selectbox(("Response"), active_names or list(fits),
                                         key="robust_viz_resp")
 
                 fixed_txt = ", ".join(
                     f"{factors[k].name}={factors[k].to_real(ref[k]) if not factors[k].is_categorical else factors[k].levels[int(round(ref[k]))]}"
                     for k in range(len(factors)) if k not in (ix, iy)
                 )
-                st.info(T(f"Fatores fixos: {fixed_txt or '(nenhum)'}",
-                          f"Fixed factors: {fixed_txt or '(none)'}"))
+                st.info((f"Fixed factors: {fixed_txt or '(none)'}"))
 
                 def _slice_accept(X):
                     # Evaluate acceptance on the fly for the 2D slice (matches full logic).
@@ -3706,9 +3398,9 @@ def render_robustness() -> None:
                 if vm == "overall":
                     fig = pl.acceptance_contour(
                         factors, ix, iy, ref, lower, upper, _slice_accept,
-                        T("Aceitação simultânea (com suporte)", "Simultaneous acceptance (supported)"),
+                        ("Simultaneous acceptance (supported)"),
                         mark=_robust_opt_best_coded(),
-                        mark_name=T("Ótimo D (ref.)", "D optimum (ref.)"))
+                        mark_name=("D optimum (ref.)"))
                     show(fig, "robust_map_overall")
                 elif vm == "response":
                     crit = next((c for c in criteria if c.response == rsel), None)
@@ -3719,12 +3411,12 @@ def render_robustness() -> None:
 
                     fig = pl.acceptance_contour(
                         factors, ix, iy, ref, lower, upper, zf,
-                        T(f"Aceitação — {rsel}", f"Acceptance — {rsel}"))
+                        (f"Acceptance — {rsel}"))
                     show(fig, f"robust_map_resp_{rsel}")
                 elif vm == "pred":
                     fig = pl.acceptance_contour(
                         factors, ix, iy, ref, lower, upper, fits[rsel].predict,
-                        T(f"Previsto — {rsel}", f"Predicted — {rsel}"),
+                        (f"Predicted — {rsel}"),
                         binary=False, ztitle=rsel)
                     show(fig, f"robust_map_pred_{rsel}")
                 elif vm == "pi_width":
@@ -3738,7 +3430,7 @@ def render_robustness() -> None:
 
                     fig = pl.acceptance_contour(
                         factors, ix, iy, ref, lower, upper, zf,
-                        T(f"Amplitude do IP 95% — {rsel}", f"95% PI width — {rsel}"),
+                        (f"95% PI width — {rsel}"),
                         binary=False, ztitle="IP")
                     show(fig, f"robust_map_pi_{rsel}")
                 else:
@@ -3753,16 +3445,13 @@ def render_robustness() -> None:
 
                     fig = pl.support_contour(
                         factors, ix, iy, ref, lower, upper, zf,
-                        T("Suporte do planejamento experimental", "Experimental design support"))
+                        ("Experimental design support"))
                     show(fig, "robust_map_support")
 
     with t_bound:
         _plan_section(
-            T("Robustez do método (OFAT no ponto nominal)", "Method robustness (OFAT at nominal point)"),
-            T("Ideia: fixar o método (ex.: ótimo), prever as respostas e, **um fator por vez**, achar "
-              "até onde o fator pode variar sem que as predições saiam dos critérios de aceitação. "
-              "Não é o produto cartesiano dos intervalos (região 5D garantida).",
-              "Idea: fix the method (e.g. optimum), predict the responses, and **one factor at a time** "
+            ("Method robustness (OFAT at nominal point)"),
+            ("Idea: fix the method (e.g. optimum), predict the responses, and **one factor at a time** "
               "find how far that factor can move before predictions leave the acceptance criteria. "
               "Not the Cartesian product of the intervals (guaranteed 5D region)."))
         rs = ss.get("robust_settings") or {}
@@ -3776,10 +3465,9 @@ def render_robustness() -> None:
         mode = rs.get("mode", rob.MEAN_MODE)
         ref = _robust_ref_point(factors, lower, upper, key_prefix="robust_ref_bound")
         # Show predicted responses at the nominal method (what OFAT starts from).
-        if st.button(T("Calcular robustez OFAT no ponto", "Compute OFAT robustness at point"),
+        if st.button(("Compute OFAT robustness at point"),
                      key="robust_go_bound"):
-            with st.spinner(T("Prevendo no ponto e varrendo cada fator…",
-                              "Predicting at the point and sweeping each factor…")):
+            with st.spinner(("Predicting at the point and sweeping each factor…")):
                 point = rob.summary_at_point(
                     fits, criteria, ref, design_Xc, factors, mode=mode,
                     design_kind=getattr(ss.design_info, "kind", None) if ss.design_info else None)
@@ -3794,53 +3482,43 @@ def render_robustness() -> None:
             mark_dirty()
         if ss.get("_robust_bound_point") is not None:
             pt = ss["_robust_bound_point"]
-            st.markdown("**" + T("Respostas previstas no ponto nominal",
-                                 "Predicted responses at the nominal point") + "**")
+            st.markdown("**" + ("Predicted responses at the nominal point") + "**")
             show_table(pt["table"])
             if not pt.get("evaluable"):
-                st.caption(T(
-                    "Alguns critérios usam modelo unreliable/marginal — o OFAT abaixo usa só as "
-                    "respostas com predição utilizável (reliable/marginal).",
-                    "Some criteria use an unreliable/marginal model — the OFAT below uses only "
+                st.caption(("Some criteria use an unreliable/marginal model — the OFAT below uses only "
                     "responses with a usable prediction (reliable/marginal)."))
         if ss.get("_robust_bound_df") is not None:
-            st.markdown("**" + T("Variação permitida por fator (demais fixos no nominal)",
-                                 "Allowed variation per factor (others fixed at nominal)") + "**")
+            st.markdown("**" + ("Allowed variation per factor (others fixed at nominal)") + "**")
             show_table(ss["_robust_bound_df"])
-            st.caption(T(
-                "Δ− / Δ+ = quanto o fator pode descer/subir a partir do nominal sem falhar os "
-                "critérios previstos. Critérios com modelo unreliable não entram no AND.",
-                "Δ− / Δ+ = how far the factor can decrease/increase from nominal without failing "
+            st.caption(("Δ− / Δ+ = how far the factor can decrease/increase from nominal without failing "
                 "predicted criteria. Criteria with an unreliable model are left out of the AND."))
 
     with t_conf:
         _plan_section(
-            T("Plano de confirmação experimental", "Experimental confirmation plan"),
-            T("Entrar observações não reajusta o modelo automaticamente.",
-              "Entering observations does not automatically refit the model."))
+            ("Experimental confirmation plan"),
+            ("Entering observations does not automatically refit the model."))
         rs = ss.get("robust_settings") or {}
         result = ss.get("robust_result")
         candidates = {}
         opt_x = _robust_opt_best_coded()
         if opt_x is not None and len(opt_x) == len(factors):
-            candidates[T("Ótimo de desejabilidade", "Desirability optimum")] = opt_x
+            candidates[("Desirability optimum")] = opt_x
         if result is not None:
             cen = rob.acceptance_center(result)
             if cen is not None:
-                candidates[T("Centro da região aceitável", "Center of acceptable region")] = cen
+                candidates[("Center of acceptable region")] = cen
             near = rob.near_boundary_points(result, n=3)
             for i, pt in enumerate(near):
-                candidates[T(f"Perto do contorno #{i + 1}", f"Near boundary #{i + 1}")] = pt
+                candidates[(f"Near boundary #{i + 1}")] = pt
         if rs.get("ref_coded") is not None:
-            candidates[T("Ponto de referência atual", "Current reference point")] = np.asarray(rs["ref_coded"], float)
+            candidates[("Current reference point")] = np.asarray(rs["ref_coded"], float)
 
-        pick = st.multiselect(T("Condições candidatas", "Candidate conditions"),
+        pick = st.multiselect(("Candidate conditions"),
                               list(candidates), default=list(candidates)[:2], key="robust_conf_pick")
-        st.markdown("**" + T("Ou digite uma condição (unidades reais)",
-                             "Or enter a condition (actual units)") + "**")
+        st.markdown("**" + ("Or enter a condition (actual units)") + "**")
         manual = np.zeros(len(factors))
         mc = st.columns(min(4, max(1, len(factors))))
-        use_manual = st.checkbox(T("Incluir condição manual", "Include manual condition"),
+        use_manual = st.checkbox(("Include manual condition"),
                                  key="robust_conf_manual")
         if use_manual:
             for i, f in enumerate(factors):
@@ -3852,12 +3530,12 @@ def render_robustness() -> None:
                     manual[i] = float(f.to_coded(col.number_input(
                         f.name, value=float(f.center), key=f"robust_conf_m_{i}", format="%.6g")))
 
-        if st.button(T("Gerar tabela de confirmação", "Build confirmation table"), key="robust_conf_go"):
+        if st.button(("Build confirmation table"), key="robust_conf_go"):
             rows_x = [candidates[p] for p in pick if p in candidates]
             if use_manual:
                 rows_x.append(manual)
             if not rows_x:
-                st.warning(T("Selecione ao menos uma condição.", "Select at least one condition."))
+                st.warning(("Select at least one condition."))
             else:
                 Xc = np.vstack(rows_x)
                 mode = (ss.get("robust_settings") or {}).get("mode", rob.MEAN_MODE)
@@ -3867,22 +3545,21 @@ def render_robustness() -> None:
         if conf is not None and len(conf):
             show_table(conf)
             st.download_button(
-                T("Baixar plano (CSV)", "Download plan (CSV)"),
+                ("Download plan (CSV)"),
                 conf.to_csv(index=False).encode("utf-8-sig"),
-                T("confirmacao_robustez.csv", "robustness_confirmation.csv"),
+                ("robustness_confirmation.csv"),
                 "text/csv", key="robust_conf_csv")
             st.download_button(
-                T("Baixar plano (Excel)", "Download plan (Excel)"),
+                ("Download plan (Excel)"),
                 to_excel({"Confirmação": conf}),
-                T("confirmacao_robustez.xlsx", "robustness_confirmation.xlsx"),
+                ("robustness_confirmation.xlsx"),
                 key="robust_conf_xlsx")
 
-            st.markdown("**" + T("Inserir valores observados (opcional)",
-                                 "Enter observed values (optional)") + "**")
+            st.markdown("**" + ("Enter observed values (optional)") + "**")
             obs_df = conf[["Corrida", "Resposta"]].drop_duplicates().copy()
             obs_df["Observado"] = np.nan
             oed = st.data_editor(obs_df, num_rows="fixed", key="robust_obs_ed", hide_index=True)
-            if st.button(T("Comparar previsto vs observado", "Compare predicted vs observed"),
+            if st.button(("Compare predicted vs observed"),
                          key="robust_obs_go"):
                 observed = {}
                 for _, r in oed.iterrows():
@@ -3892,62 +3569,45 @@ def render_robustness() -> None:
                 ss["_robust_obs_cmp"] = cmp
             if ss.get("_robust_obs_cmp") is not None:
                 show_table(ss["_robust_obs_cmp"])
-                st.caption(T(
-                    "Comparação apenas. Para incorporar os dados ao modelo, use Aumentar planejamento "
-                    "na aba Dados — não há refit automático aqui.",
-                    "Comparison only. To fold data into the model, use Augment design on the Data tab — "
+                st.caption(("Comparison only. To fold data into the model, use Augment design on the Data tab — "
                     "there is no automatic refit here."))
 
     with t_rep:
         _plan_section(
-            T("Relatório de robustez / espaço de projeto", "Robustness / design-space report"),
-            T("Distingue predição modelada de robustez confirmada experimentalmente.",
-              "Distinguishes model-based prediction from experimentally confirmed robustness."))
+            ("Robustness / design-space report"),
+            ("Distinguishes model-based prediction from experimentally confirmed robustness."))
         result = ss.get("robust_result")
         rs = ss.get("robust_settings") or {}
         if result is None:
-            st.info(T("Calcule o espaço de projeto para habilitar o relatório.",
-                      "Compute the design space to enable the report."))
+            st.info(("Compute the design space to enable the report."))
             return
         from datetime import datetime, timezone
         lines = []
-        lines.append("# " + T("Relatório — Robustez e espaço de projeto",
-                              "Report — Robustness & design space"))
+        lines.append("# " + ("Report — Robustness & design space"))
         lines.append("")
-        lines.append(T(f"Data: {datetime.now(timezone.utc).isoformat()}",
-                       f"Date: {datetime.now(timezone.utc).isoformat()}"))
-        lines.append(T(f"Versão DoE Studio: {__version__}", f"DoE Studio version: {__version__}"))
+        lines.append((f"Date: {datetime.now(timezone.utc).isoformat()}"))
+        lines.append((f"DoE Studio version: {__version__}"))
         if ss.design_info:
-            lines.append(T(f"Planejamento: {ss.design_info.name} ({ss.design_info.kind}), "
-                           f"{ss.design_info.n_runs} corridas",
-                           f"Design: {ss.design_info.name} ({ss.design_info.kind}), "
+            lines.append((f"Design: {ss.design_info.name} ({ss.design_info.kind}), "
                            f"{ss.design_info.n_runs} runs"))
         lines.append("")
-        lines.append("## " + T("1. Fatores e região", "1. Factors and region"))
+        lines.append("## " + ("1. Factors and region"))
         for f in factors:
             lines.append(f"- {f.name}: {f.low} … {f.high} {f.unit}".rstrip())
         lines.append("")
-        lines.append("## " + T("2. Modelos ajustados", "2. Fitted models"))
+        lines.append("## " + ("2. Fitted models"))
         for name, fit in fits.items():
             lines.append(f"- **{name}**: {fit.transform}; "
-                         + T(f"gl residual={fit.df_resid}; R²={fit.stats.get('R²', float('nan')):.4g}",
-                             f"residual df={fit.df_resid}; R²={fit.stats.get('R²', float('nan')):.4g}"))
+                         + (f"residual df={fit.df_resid}; R²={fit.stats.get('R²', float('nan')):.4g}"))
             for w in fit.warnings or []:
                 lines.append(f"  - ⚠️ {w}")
         lines.append("")
-        lines.append("## " + T("3. Critérios ativos", "3. Active criteria"))
+        lines.append("## " + ("3. Active criteria"))
         for c in rob.active_complete_criteria(criteria):
             lines.append(f"- {c.response}: mode={c.mode}, L={c.low}, U={c.high}, target={c.target}")
         lines.append("")
-        lines.append("## " + T("4. Metodologia", "4. Methodology"))
-        lines.append(T(
-            f"Modo: {result.mode_used}; níveis/fator≈{result.n_levels_used}; pontos={result.n_points}. "
-            "Aceitação simultânea = todos os critérios ativos. "
-            "Suporte via envoltória convexa / distância / alavancagem. "
-            "Predições com média entre blocos. "
-            "A fração aceitável NÃO é probabilidade de robustez. "
-            "Desejabilidade global NÃO foi usada como substituto.",
-            f"Mode: {result.mode_used}; levels/factor≈{result.n_levels_used}; points={result.n_points}. "
+        lines.append("## " + ("4. Methodology"))
+        lines.append((f"Mode: {result.mode_used}; levels/factor≈{result.n_levels_used}; points={result.n_points}. "
             "Simultaneous acceptance = all active criteria. "
             "Support via convex hull / distance / leverage. "
             "Block-averaged predictions. "
@@ -3956,89 +3616,79 @@ def render_robustness() -> None:
         for note in result.notes:
             lines.append(f"- {note}")
         lines.append("")
-        lines.append("## " + T("5. Resultado da grade", "5. Grid result"))
+        lines.append("## " + ("5. Grid result"))
         frac = result.acceptance_fraction(confident_only=True)
-        lines.append(T(f"% aceitável com suporte: {100 * frac:.2f}%",
-                       f"% acceptable with support: {100 * frac:.2f}%"))
+        lines.append((f"% acceptable with support: {100 * frac:.2f}%"))
         fail_df = rob.failure_attribution(result, criteria)
         if len(fail_df):
             lines.append(fail_df.to_string(index=False))
         lines.append("")
-        lines.append("## " + T("6. Limitações", "6. Limitations"))
-        lines.append(T(
-            "Este relatório é baseado em predições de modelos de superfície. Não constitui, por si só, "
-            "validação ou demonstração experimental de robustez do método. Confirme condições críticas "
-            "em laboratório.",
-            "This report is based on response-surface model predictions. It does not by itself constitute "
+        lines.append("## " + ("6. Limitations"))
+        lines.append(("This report is based on response-surface model predictions. It does not by itself constitute "
             "method validation or experimental proof of robustness. Confirm critical conditions in the lab."))
         report_md = "\n".join(lines)
         st.markdown(report_md)
         st.download_button(
-            T("Baixar relatório (Markdown)", "Download report (Markdown)"),
+            ("Download report (Markdown)"),
             report_md.encode("utf-8"),
-            T("relatorio_robustez.md", "robustness_report.md"),
+            ("robustness_report.md"),
             key="robust_rep_md")
         sheets = {
-            T("Falhas", "Failures"): fail_df,
-            T("Critérios", "Criteria"): rob.criteria_to_frame(criteria),
+            ("Failures"): fail_df,
+            ("Criteria"): rob.criteria_to_frame(criteria),
         }
         if ss.get("_robust_bound_df") is not None:
-            sheets[T("Contornos OFAT", "OFAT boundaries")] = ss["_robust_bound_df"]
+            sheets[("OFAT boundaries")] = ss["_robust_bound_df"]
         if ss.get("robust_confirm") is not None:
-            sheets[T("Confirmação", "Confirmation")] = ss.robust_confirm
+            sheets[("Confirmation")] = ss.robust_confirm
         st.download_button(
-            T("Baixar anexos (Excel)", "Download annexes (Excel)"),
+            ("Download annexes (Excel)"),
             to_excel(sheets),
-            T("robustez_anexos.xlsx", "robustness_annexes.xlsx"),
+            ("robustness_annexes.xlsx"),
             key="robust_rep_xlsx")
 
 
 with tab_rob:
     _plan_section(
-        T("Robustez e espaço de projeto", "Robustness & Design Space"),
-        T("Região onde todos os critérios analíticos ativos são satisfeitos simultaneamente, "
-          "com incerteza do modelo e suporte do planejamento.",
-          "Region where all active analytical criteria are met simultaneously, "
+        ("Robustness & Design Space"),
+        ("Region where all active analytical criteria are met simultaneously, "
           "with model uncertainty and design support."))
     render_robustness()
 
 with tab_help:
     _plan_section(
-        T("Guia do usuário", "User guide"),
-        T("Referência rápida do fluxo e dos conceitos usados nas abas.",
-          "Quick reference for the workflow and concepts used in the tabs."))
+        ("User guide"),
+        ("Quick reference for the workflow and concepts used in the tabs."))
     st.markdown(gd.guide())
 
 with tab_about:
     _plan_section(
-        T("Sobre o DoE Studio", "About DoE Studio"),
-        T("Versão, fundamentos metodológicos e referências verificadas.",
-          "Version, methodological foundations and verified references."))
+        ("About DoE Studio"),
+        ("Version, methodological foundations and verified references."))
     st.markdown(ab.about_markdown())
 
 # --------------------------------------------------------------------------- #
 # Project file commands (sidebar)
 # --------------------------------------------------------------------------- #
 def render_project_panel() -> None:
-    st.header(T("Projeto", "Project"))
+    st.header(("Project"))
     # Values live only in session_state keys (set by apply_state / user edits) — do not pass
     # a default value alongside key= (Streamlit warns and can fight restores).
     ss.setdefault("proj_name_input", ss.project_name or "")
     ss.setdefault("proj_desc_input", ss.project_meta.get("description") or "")
-    name = st.text_input(T("Nome do projeto", "Project name"), key="proj_name_input")
+    name = st.text_input(("Project name"), key="proj_name_input")
     if name != (ss.project_name or ""):
         ss.project_name = name
         ss.project_meta["name"] = name
         mark_dirty()
-    desc = st.text_area(T("Descrição (opcional)", "Description (optional)"),
+    desc = st.text_area(("Description (optional)"),
                         key="proj_desc_input", height=68)
     if desc != (ss.project_meta.get("description") or ""):
         ss.project_meta["description"] = desc
         mark_dirty()
 
-    status = T("Alterações não salvas", "Unsaved changes") if ss.dirty else T("Salvo / sem alterações",
-                                                                              "Saved / no changes")
-    path_lab = Path(ss.project_path).name if ss.project_path else T("(ainda sem arquivo)", "(no file yet)")
+    status = ("Unsaved changes") if ss.dirty else ("Saved / no changes")
+    path_lab = Path(ss.project_path).name if ss.project_path else ("(no file yet)")
     st.caption(f"{status} · {path_lab} · v{__version__}")
     if ss.get("open_flash"):
         st.success(ss.open_flash)
@@ -4047,9 +3697,8 @@ def render_project_panel() -> None:
         st.warning(n)
 
     c1, c2 = st.columns(2)
-    if c1.button(T("Novo", "New"), width="stretch",
-                 help=T("Descarta o projeto atual e começa um planejamento em branco.",
-                        "Discards the current project and starts a blank design.")):
+    if c1.button(("New"), width="stretch",
+                 help=("Discards the current project and starts a blank design.")):
         if ss.dirty and not ss.get("confirm_new"):
             ss.confirm_new = True
             st.rerun()
@@ -4058,30 +3707,25 @@ def render_project_panel() -> None:
             ss.confirm_new = False
             st.rerun()
     if ss.get("confirm_new"):
-        st.warning(T("Há alterações não salvas. Clique de novo em **Novo** para descartá-las, "
-                     "ou salve o projeto antes.",
-                     "There are unsaved changes. Click **New** again to discard them, "
+        st.warning(("There are unsaved changes. Click **New** again to discard them, "
                      "or save the project first."))
 
-    up = st.file_uploader(T("Abrir projeto (.doestudio)", "Open project (.doestudio)"),
+    up = st.file_uploader(("Open project (.doestudio)"),
                           type=["doestudio"], key="proj_uploader",
-                          help=T("Arquivo nativo DoE Studio. Duplo clique (após Associar_Extensao_Doestudio.bat) "
-                                 "ou linha de comando também abrem o projeto.",
-                                 "Native DoE Studio file. Double-click (after Associar_Extensao_Doestudio.bat) "
+                          help=("Native DoE Studio file. Double-click (after Associar_Extensao_Doestudio.bat) "
                                  "or the command line also open the project."))
     if up is not None:
         token = (up.name, up.size)
         if ss.get("upload_project_id") != token:
             if ss.dirty and ss.get("upload_project_id") != ("pending", token):
                 ss.upload_project_id = ("pending", token)
-                st.warning(T("Há alterações não salvas. Envie o arquivo de novo para abrir mesmo assim.",
-                             "There are unsaved changes. Upload the file again to open it anyway."))
+                st.warning(("There are unsaved changes. Upload the file again to open it anyway."))
             else:
                 # Defer apply_state to the next run so widget keys (lang, sty_*, exp_type, …)
                 # can be written before their widgets are instantiated.
                 schedule_open_project(
                     up.getvalue(), name=Path(up.name).stem,
-                    success=T(f"Projeto aberto: {up.name}", f"Opened project: {up.name}"))
+                    success=(f"Opened project: {up.name}"))
                 ss.upload_project_id = token
                 st.rerun()
 
@@ -4094,9 +3738,8 @@ def render_project_panel() -> None:
     # have flushed editors is the source of truth; download is only a spare copy.
     save_err = None
     save_path_msg = None
-    if c2.button(T("Salvar", "Save"), width="stretch", key="proj_save_disk", type="primary",
-                 help=T("Grava o .doestudio no disco com metas, candidato manual, modelos e dados atuais.",
-                        "Writes the .doestudio to disk with current goals, manual candidate, models and data.")):
+    if c2.button(("Save"), width="stretch", key="proj_save_disk", type="primary",
+                 help=("Writes the .doestudio to disk with current goals, manual candidate, models and data.")):
         try:
             payload, dl_name = prepare_project_export()
             if ss.project_path:
@@ -4107,14 +3750,12 @@ def render_project_panel() -> None:
             _mark_saved()
             save_path_msg = str(out)
         except OSError as exc:
-            save_err = T(f"Falha ao gravar no disco: {exc}", f"Could not write to disk: {exc}")
+            save_err = (f"Could not write to disk: {exc}")
         except Exception as exc:  # noqa: BLE001
-            save_err = T(f"Não foi possível montar o arquivo: {exc}",
-                         f"Could not build the file: {exc}")
+            save_err = (f"Could not build the file: {exc}")
 
-    if st.button(T("Salvar como…", "Save as…"), width="stretch", key="proj_saveas_disk",
-                 help=T("Grava uma cópia nova em Downloads (nome com checksum) e passa a usar esse arquivo.",
-                        "Writes a new copy to Downloads (checksum in the name) and switches to that file.")):
+    if st.button(("Save as…"), width="stretch", key="proj_saveas_disk",
+                 help=("Writes a new copy to Downloads (checksum in the name) and switches to that file.")):
         try:
             payload, dl_name = prepare_project_export()
             out = write_project_file(payload, default_downloads_dir() / dl_name)
@@ -4122,18 +3763,14 @@ def render_project_panel() -> None:
             _mark_saved()
             save_path_msg = str(out)
         except OSError as exc:
-            save_err = T(f"Falha ao gravar no disco: {exc}", f"Could not write to disk: {exc}")
+            save_err = (f"Could not write to disk: {exc}")
         except Exception as exc:  # noqa: BLE001
-            save_err = T(f"Não foi possível montar o arquivo: {exc}",
-                         f"Could not build the file: {exc}")
+            save_err = (f"Could not build the file: {exc}")
 
     if save_path_msg:
-        st.success(T(
-            f"Salvo em:\n`{save_path_msg}`\nAbra **este** arquivo para ver as alterações.",
-            f"Saved to:\n`{save_path_msg}`\nOpen **this** file to see your changes."))
+        st.success((f"Saved to:\n`{save_path_msg}`\nOpen **this** file to see your changes."))
         if ss.project_path:
-            st.caption(T("Próximos Salvar gravam no mesmo caminho.",
-                         "Later Save clicks overwrite the same path."))
+            st.caption(("Later Save clicks overwrite the same path."))
 
     ready = bool(ss.get("_prepared_export_ready")) and isinstance(ss.get("_prepared_export"), (bytes, bytearray))
     if ready:
@@ -4141,69 +3778,52 @@ def render_project_panel() -> None:
         dl_name = str(ss.get("_prepared_export_name") or project_download_name(payload))
         crc = zlib.crc32(payload) & 0xFFFFFFFF
         st.download_button(
-            T("Baixar cópia (.doestudio)", "Download copy (.doestudio)"),
+            ("Download copy (.doestudio)"),
             data=payload,
             file_name=dl_name,
             width="stretch",
             key=f"proj_prepared_download_{crc:08x}",
             mime="application/vnd.doestudio+zip",
             on_click="ignore",
-            help=T("Cópia extra pelo navegador (opcional). O Salvar já gravou no disco.",
-                   "Optional browser copy. Save already wrote the file to disk."),
+            help=("Optional browser copy. Save already wrote the file to disk."),
         )
     if save_err:
         st.error(save_err)
     if ss.project_path:
-        st.caption(T(f"Arquivo atual: `{ss.project_path}`", f"Current file: `{ss.project_path}`"))
-    st.caption(T(
-        ".doestudio guarda o projeto completo (dados, modelos, metas, otimização, candidato manual, robustez). "
-        "**Salvar** grava no disco — depois abra esse arquivo.",
-        ".doestudio stores the full project (data, models, goals, optimization, manual candidate, robustness). "
+        st.caption((f"Current file: `{ss.project_path}`"))
+    st.caption((".doestudio stores the full project (data, models, goals, optimization, manual candidate, robustness). "
         "**Save** writes to disk — then open that file."))
 
 
 def render_examples_panel() -> None:
-    with st.expander(T("📚 Exemplos", "📚 Examples"), expanded=False):
-        st.caption(T("Carrega um experimento completo para explorar o fluxo.",
-                     "Loads a complete experiment so you can explore the workflow."))
-        if st.button(T("Exemplo: processo (Box-Behnken + catalisador)", "Example: process (Box-Behnken + catalyst)"),
+    with st.expander(("📚 Examples"), expanded=False):
+        st.caption(("Loads a complete experiment so you can explore the workflow."))
+        if st.button(("Example: process (Box-Behnken + catalyst)"),
                      width="stretch"):
             example_process()
             st.rerun()
-        if st.button(T("Exemplo: mistura (elongação de fios)", "Example: mixture (yarn elongation)"),
+        if st.button(("Example: mixture (yarn elongation)"),
                      width="stretch"):
             example_mixture()
             st.rerun()
-        if st.button(T("Exemplo: mistura + processo (formulação x cura)",
-                       "Example: mixture + process (formulation x cure)"),
+        if st.button(("Example: mixture + process (formulation x cure)"),
                      width="stretch"):
             example_combined()
             st.rerun()
 
 
 with st.sidebar:
-    st.selectbox("🌐 Idioma / Language", list(LANGS), format_func=LANGS.get, key="lang")
-    set_lang(ss.lang if ss.lang in LANGS else "pt")
-    if ss.get("_prefs_lang_saved") != ss.lang:
-        ss["_prefs_lang_saved"] = ss.lang
-        sp.update_prefs(lang=ss.lang)
     render_project_panel()
     if ss.base_data is not None:
-        st.success(T(f"{len(ss.data)} corridas | {len(ss.factors)} fatores | {len(ss.responses)} respostas",
-                     f"{len(ss.data)} runs | {len(ss.factors)} factors | {len(ss.responses)} responses"))
-        st.download_button(T("Salvar dados (Excel)", "Save data (Excel)"),
+        st.success((f"{len(ss.data)} runs | {len(ss.factors)} factors | {len(ss.responses)} responses"))
+        st.download_button(("Save data (Excel)"),
                            workbook(ss.data, ss.factors, ss.responses, ss.design_info, ss.block_col),
-                           T("doe_dados.xlsx", "doe_data.xlsx"), width="stretch")
-    st.caption(T(
-        "Dados ficam na memória da sessão até você salvar .doestudio ou Excel. "
-        "Há rascunho automático local se a sessão cair; ainda assim, salve o tratamento importante.",
-        "Data stay in session memory until you save a .doestudio or Excel file. "
+                           ("doe_data.xlsx"), width="stretch")
+    st.caption(("Data stay in session memory until you save a .doestudio or Excel file. "
         "A local draft is kept if the session drops; still save important treatment work."))
     render_examples_panel()
     style_panel()
-    st.caption(T("Fluxo: Planejamento → Dados → Análise → Otimização. Detalhes na aba **Guia** "
-                 "(e em **ℹ️ O que significa?** junto aos resultados).",
-                 "Workflow: Design → Data → Analysis → Optimization. Details in the **Guide** tab "
+    st.caption(("Workflow: Design → Data → Analysis → Optimization. Details in the **Guide** tab "
                  "(and **ℹ️ What does this mean?** next to results)."))
 
 # Periodic recovery while dirty (covers edits that did not call mark_dirty again this minute).

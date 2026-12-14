@@ -104,18 +104,15 @@ def _optimize_and_check(fits, goals, lower, upper, grid, cat_levels=None):
 
 
 def _export_and_reopen_optimization(res):
-    from doe.i18n import get_lang, set_lang
-    # to_excel translates sheet/column labels; pin Portuguese so the round-trip matches `res`.
-    prev = get_lang()
-    set_lang("pt")
-    try:
-        raw = to_excel({"Otimização": res})
-        back = pd.read_excel(_file(raw), sheet_name="Otimização")
-        assert list(back.columns) == list(res.columns)
-        _same_frame(res, back, [c for c in res.columns if c != "Viável?"])
-        assert list(back["Viável?"].astype(bool)) == list(res["Viável?"])
-    finally:
-        set_lang(prev)
+    from doe.i18n import to_internal
+    raw = to_excel({"Otimização": res})
+    book = pd.ExcelFile(_file(raw))
+    assert "Optimization" in book.sheet_names
+    assert "Otimização" not in book.sheet_names
+    back = to_internal(pd.read_excel(book, sheet_name="Optimization"), list(res.columns), value_cols=("Viável?",))
+    assert list(back.columns) == list(res.columns)
+    _same_frame(res, back, [c for c in res.columns if c != "Viável?"])
+    assert list(back["Viável?"].astype(bool)) == list(res["Viável?"])
 
 
 def _fill(df, values, missing_row):
@@ -232,16 +229,12 @@ def test_mixture_flow():
 
 
 def test_english_export_reimport():
-    set_lang("en")
-    try:
-        f = [ds.Factor("T", 100, 200, "°C"), ds.Factor("Cat", kind=ds.CATEGORICAL, levels=["X", "Y"])]
-        df, info = ds.build_design("full2", f, ["Y"], center_points=1, seed=3)
-        df = _fill(df, np.arange(len(df), dtype=float), 2)
-        raw = pd.ExcelFile(_file(workbook(df, f, ["Y"], info)))
-        assert "Design" in raw.sheet_names and "Planejamento" not in raw.sheet_names
-        df2, f2, r2, _ = read_upload(_file(workbook(df, f, ["Y"], info)))
-    finally:
-        set_lang("pt")
+    f = [ds.Factor("T", 100, 200, "°C"), ds.Factor("Cat", kind=ds.CATEGORICAL, levels=["X", "Y"])]
+    df, info = ds.build_design("full2", f, ["Y"], center_points=1, seed=3)
+    df = _fill(df, np.arange(len(df), dtype=float), 2)
+    raw = pd.ExcelFile(_file(workbook(df, f, ["Y"], info)))
+    assert "Design" in raw.sheet_names and "Planejamento" not in raw.sheet_names
+    df2, f2, r2, _ = read_upload(_file(workbook(df, f, ["Y"], info)))
     _same_factors(f, f2)
     assert r2 == ["Y"]
     _same_frame(df, df2, list(df.columns))

@@ -6,7 +6,7 @@ import pandas as pd
 
 from . import optimal
 from .designs import CATEGORICAL, NUMERIC, Factor, coded_to_frame, is_mixture, mixture_idx
-from .i18n import T, register
+from .i18n import register
 from .mixture import candidates_for, extreme_vertices, pseudo_upper
 from .model import candidate_terms, model_matrix, uses_intercept
 
@@ -106,30 +106,24 @@ def augment(
         X = C[new]
         types = ["Aumento D-ótimo"] * len(X)
         p = F.shape[1]
-        notes.append(T(f"Modelo desejado com {p} coeficientes; {len(Xc)} corridas existentes + {len(X)} novas, "
-                       f"escolhidas entre {len(C)} candidatos para maximizar a informação do conjunto.",
-                       f"Target model with {p} coefficients; {len(Xc)} existing runs + {len(X)} new ones, chosen "
+        notes.append((f"Target model with {p} coefficients; {len(Xc)} existing runs + {len(X)} new ones, chosen "
                        f"from {len(C)} candidates to maximize the information of the whole set."))
         rank = np.linalg.matrix_rank(np.vstack([F0, F[new]]))
         if rank < p:
-            notes.append(T("Atenção: mesmo com as novas corridas o modelo ainda não é totalmente estimável.",
-                           "Warning: even with the new runs the model is not fully estimable."))
+            notes.append(("Warning: even with the new runs the model is not fully estimable."))
         return X, types, notes
 
     if method == "axial":
         if not num:
-            raise ValueError(T("Pontos axiais exigem fatores numéricos.", "Axial points need numeric factors."))
+            raise ValueError(("Axial points need numeric factors."))
         fact = _unique_rows(Xc[np.all(np.isclose(np.abs(Xc[:, num]), 1.0), axis=1)][:, num])
         if alpha == "rotatable":
             a = max(1, len(fact)) ** 0.25
-            notes.append(T(f"alpha = {a:.4f} (rotacionável para {len(fact)} pontos fatoriais): os pontos axiais "
-                           "ficam FORA dos limites originais.",
-                           f"alpha = {a:.4f} (rotatable for {len(fact)} factorial points): the axial points lie "
+            notes.append((f"alpha = {a:.4f} (rotatable for {len(fact)} factorial points): the axial points lie "
                            "OUTSIDE the original limits."))
         else:
             a = 1.0
-            notes.append(T("alpha = 1 (face centrada): pontos axiais nas faces, dentro dos limites originais.",
-                           "alpha = 1 (face-centered): axial points on the faces, inside the original limits."))
+            notes.append(("alpha = 1 (face-centered): axial points on the faces, inside the original limits."))
         rows, types = [], []
         for setting in _settings(Xc, cat):
             base = np.zeros(k)
@@ -144,15 +138,13 @@ def augment(
                 rows.append(base.copy())
                 types.append("Central")
         if cat:
-            notes.append(T("Pontos axiais repetidos para cada combinação de níveis categóricos já usada.",
-                           "Axial points repeated for each combination of categorical levels already used."))
+            notes.append(("Axial points repeated for each combination of categorical levels already used."))
         return np.array(rows), types, notes
 
     if method == "foldover":
         fact = _unique_rows(Xc[np.all(np.isclose(np.abs(Xc[:, num]), 1.0), axis=1)]) if num else Xc
         if len(fact) == 0:
-            raise ValueError(T("Não há corridas fatoriais (todos os fatores numéricos em -1/+1) para espelhar.",
-                               "There are no factorial runs (all numeric factors at -1/+1) to mirror."))
+            raise ValueError(("There are no factorial runs (all numeric factors at -1/+1) to mirror."))
         X = fact.copy()
         targets = [fold] if fold is not None else range(k)
         for i in targets:
@@ -162,12 +154,9 @@ def augment(
             elif f.kind == CATEGORICAL and len(f.levels) == 2:
                 X[:, i] = 1 - X[:, i]
         if fold is None:
-            notes.append(T("Fold-over completo: separa os efeitos principais das interações de 2 fatores.",
-                           "Full fold-over: separates the main effects from the two-factor interactions."))
+            notes.append(("Full fold-over: separates the main effects from the two-factor interactions."))
         else:
-            notes.append(T(f"Fold-over do fator {factors[fold].name}: separa esse fator e suas interações de 2 "
-                           "fatores dos demais efeitos.",
-                           f"Fold-over on {factors[fold].name}: separates this factor and its two-factor "
+            notes.append((f"Fold-over on {factors[fold].name}: separates this factor and its two-factor "
                            "interactions from the other effects."))
         return X, ["Fold-over"] * len(X), notes
 
@@ -184,7 +173,7 @@ def augment(
     if method == "replicate":
         return Xc.copy(), ["Réplica"] * len(Xc), notes
 
-    raise ValueError(T(f"Método de aumento desconhecido: {method}", f"Unknown augmentation method: {method}"))
+    raise ValueError((f"Unknown augmentation method: {method}"))
 
 
 def append_runs(

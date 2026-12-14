@@ -8,7 +8,6 @@ import numpy as np
 import plotly.colors as pcol
 import plotly.graph_objects as go
 
-from .i18n import T
 
 COLORSCALES = ["Viridis", "Plasma", "Inferno", "Magma", "Cividis", "Turbo", "Jet", "Rainbow", "Portland", "Hot",
                "Blackbody", "Electric", "Bluered", "RdBu", "RdYlBu", "RdYlGn", "Spectral", "Picnic", "Blues",
@@ -116,7 +115,7 @@ def palette_option_label(
 ) -> str:
     """Selectbox label with a color swatch prefix, then the palette name."""
     if not name:
-        return empty if empty is not None else T("(padrão)", "(default)")
+        return empty if empty is not None else ("(default)")
     colors = colorscale_sample(name, n) if kind == "colorscale" else qualitative_sample(name, n)
     if not colors:
         return name
@@ -229,7 +228,7 @@ def _scenes(fig: go.Figure) -> list[str]:
 
 def text_slots(fig: go.Figure) -> list[tuple[str, str, str]]:
     """Editable texts of a chart: (slot id, label, current text)."""
-    slots = [("title", T("Título do gráfico", "Chart title"), fig.layout.title.text or "")]
+    slots = [("title", ("Chart title"), fig.layout.title.text or "")]
     cartesian = any(tr.type not in ("surface", "scatter3d", "mesh3d") for tr in fig.data)
     for ax in _axis_names(fig, r"[xy]axis\d*") if cartesian else []:
         a = fig.layout[ax]
@@ -238,26 +237,26 @@ def text_slots(fig: go.Figure) -> list[tuple[str, str, str]]:
         text = a.title.text or ""
         if text or ax in ("xaxis", "yaxis"):
             num = ax[5:]
-            lab = T("Título do eixo ", "Axis title ") + ax[0].upper() + (f" ({num})" if num else "")
+            lab = ("Axis title ") + ax[0].upper() + (f" ({num})" if num else "")
             slots.append((f"ax:{ax}", lab, text))
     for sc in _scenes(fig):
         for ax in ("xaxis", "yaxis", "zaxis"):
             a = fig.layout[sc][ax]
             if a.visible is not False:
-                slots.append((f"sc:{sc}:{ax}", T("Título do eixo ", "Axis title ") + ax[0].upper(),
+                slots.append((f"sc:{sc}:{ax}", ("Axis title ") + ax[0].upper(),
                               a.title.text or ""))
     for i, tr in enumerate(fig.data):
         if tr.type in ("contour", "surface", "heatmap") and tr.showscale is not False:
-            slots.append((f"cb:{i}", T("Título da barra de cores", "Color bar title"),
+            slots.append((f"cb:{i}", ("Color bar title"),
                           (tr.colorbar.title.text or "") if tr.colorbar else ""))
     show_legend = fig.layout.showlegend is not False
     for i, tr in enumerate(fig.data):
         if show_legend and tr.name and tr.showlegend is not False and tr.meta != "frame":
-            slots.append((f"nm:{i}", T("Legenda: ", "Legend: ") + str(tr.name)[:30], str(tr.name)))
+            slots.append((f"nm:{i}", ("Legend: ") + str(tr.name)[:30], str(tr.name)))
     for i, a in enumerate(fig.layout.annotations):
         if a.text:
             plain = re.sub(r"<[^>]+>", " ", a.text).strip()
-            slots.append((f"an:{i}", T("Texto: ", "Text: ") + plain[:30], a.text))
+            slots.append((f"an:{i}", ("Text: ") + plain[:30], a.text))
     return slots
 
 
@@ -286,10 +285,10 @@ def color_slots(fig: go.Figure) -> list[tuple[str, str, str]]:
             continue
         line = getattr(tr, "line", None)
         color = (line.color if line is not None and line.color else None) or mc
-        name = tr.name or T(f"Série {i + 1}", f"Series {i + 1}")
+        name = tr.name or (f"Series {i + 1}")
         slots.append((f"tc:{i}", str(name)[:28], to_hex(color)))
     if fig.layout.shapes:
-        slots.append(("sh", T("Linhas de referência", "Reference lines"), to_hex(fig.layout.shapes[0].line.color,
+        slots.append(("sh", ("Reference lines"), to_hex(fig.layout.shapes[0].line.color,
                                                                                  S("ref_color"))))
     return slots
 

@@ -31,14 +31,13 @@ def test_dois_are_only_verified_allowlist():
             assert doi in ref["citation"], rid
         for match in DOI.findall(ref["citation"]):
             assert match in ab.VERIFIED_DOIS, (rid, match)
-    for lang in ("pt", "en"):
-        set_lang(lang)
-        text = ab.about_markdown()
-        for match in DOI.findall(text):
-            assert match in ab.VERIFIED_DOIS, (lang, match)
-        assert __version__ in text
-        assert "statsmodels" in text.lower()
-        assert "requirements-dev" in text or "reference tests" in text.lower() or "testes de referência" in text.lower()
+    text = ab.about_markdown()
+    for match in DOI.findall(text):
+        assert match in ab.VERIFIED_DOIS, match
+    assert __version__ in text
+    assert "statsmodels" in text.lower()
+    assert "requirements-dev" in text or "reference tests" in text.lower()
+    assert "Sobre o DoE Studio" not in text
 
 
 def test_statsmodels_documented_as_test_dependency_not_runtime():
@@ -75,14 +74,15 @@ def test_theory_vs_computational_kinds_separated():
     assert ab.REFERENCES["lenth_1989"]["kind"] == "theory"
 
 
-def test_about_accessible_in_both_languages():
-    for lang in ("pt", "en"):
-        set_lang(lang)
-        md = ab.about_markdown()
-        assert len(md) > 500
-        assert "Montgomery" in md or "montgomery" in md.lower()
-        assert "Lenth" in md
-        assert "10.1080/00401706.1989.10488595" in md
+def test_about_is_english():
+    set_lang("pt")
+    md = ab.about_markdown()
+    assert len(md) > 500
+    assert "# About DoE Studio" in md
+    assert "# Sobre" not in md
+    assert "Montgomery" in md or "montgomery" in md.lower()
+    assert "Lenth" in md
+    assert "10.1080/00401706.1989.10488595" in md
 
 
 def test_scientific_audit_report_exists():
