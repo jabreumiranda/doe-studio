@@ -246,13 +246,29 @@ def test_package_has_no_venv_and_no_absolute_paths():
     _require_packager()
     from tools import gerar_pacote
     out = Path(tempfile.mkdtemp())
-    z = zipfile.ZipFile(gerar_pacote.main(out))
+    scratch = ROOT / "tests" / "_tmp_prefs" / "DoEStudio" / "prefs.json"
+    created = not scratch.exists()
+    if created:
+        scratch.parent.mkdir(parents=True, exist_ok=True)
+        scratch.write_text("{}\n", encoding="utf-8")
+    try:
+        z = zipfile.ZipFile(gerar_pacote.main(out))
+    finally:
+        if created:
+            scratch.unlink(missing_ok=True)
+            for folder in (scratch.parent, scratch.parent.parent):
+                try:
+                    folder.rmdir()
+                except OSError:
+                    break
     names = z.namelist()
     assert all(n.startswith("DoE Studio/") for n in names)
     assert not any(".venv" in n or "pyvenv.cfg" in n or "site-packages" in n or n.endswith(".pyc") for n in names)
     for need in ("app.py", "requirements.txt", "constraints.txt", "requirements-dev.txt", "tools/check_env.py",
-                 "Iniciar_DoE.bat", "Iniciar_DoE.command", "tests/test_audit.py"):
+                 "Iniciar_DoE.bat", "Iniciar_DoE.command", "tests/test_audit.py", "tests/test_core.py"):
         assert f"DoE Studio/{need}" in names, need
+    assert not any(n.removeprefix("DoE Studio/") == "tests/_tmp_prefs"
+                   or n.removeprefix("DoE Studio/").startswith("tests/_tmp_prefs/") for n in names)
     for dev_only in ("tools/gerar_pacote.py", "Gerar_Pacote.bat"):
         assert f"DoE Studio/{dev_only}" not in names, dev_only
     info = z.getinfo("DoE Studio/Iniciar_DoE.command")
