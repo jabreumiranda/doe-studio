@@ -81,3 +81,7 @@ python -m venv .venv
 Julio Abreu Miranda is the author and developer of DoE Studio.
 
 Version 1.0.0. Source repository: https://github.com/jabreumiranda/doe-studio
+
+## License
+
+DoE Studio is distributed under the MIT License. The full text is in [LICENSE](LICENSE).

@@ -11,7 +11,7 @@ authors:
 version: 1.0.0
 date-released: 2026-12-13
 repository-code: https://github.com/jabreumiranda/doe-studio
-license: LicenseRef-AllRightsReserved
+license: MIT
 abstract: >-
   Local Design of Experiments application. It builds factorial,
   response-surface, mixture, and D-optimal designs, fits ordinary
