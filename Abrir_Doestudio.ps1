@@ -21,22 +21,22 @@ try {
     Remove-Item Env:DOE_CHECK_ONLY -ErrorAction SilentlyContinue
 
     if (-not (Test-Path -LiteralPath $Bat)) {
-        throw "Iniciar_DoE.bat nao encontrado em: $Root"
+        throw "Iniciar_DoE.bat was not found in: $Root"
     }
     if (-not (Test-Path -LiteralPath $ProjectPath)) {
-        throw "Arquivo nao encontrado: $ProjectPath"
+        throw "File not found: $ProjectPath"
     }
     $full = (Resolve-Path -LiteralPath $ProjectPath).Path
     try { Unblock-File -LiteralPath $full -ErrorAction SilentlyContinue } catch { }
 
     Set-Location -LiteralPath $Root
     $Host.UI.RawUI.WindowTitle = "DoE Studio - $([IO.Path]::GetFileName($full))"
-    Write-Host "Abrindo DoE Studio com:"
+    Write-Host "Opening DoE Studio with:"
     Write-Host "  $full"
     Write-Host ""
     Write-Host "Log: $Log"
-    Write-Host "Deixe esta janela aberta enquanto o aplicativo estiver em uso."
-    Write-Host "O navegador deve abrir sozinho em alguns segundos."
+    Write-Host "Leave this window open while the application is in use."
+    Write-Host "The browser should open on its own in a few seconds."
     Write-Host ""
 
     # Start the launcher in this console so errors are visible.
@@ -44,16 +44,16 @@ try {
     Write-Log "launcher exit code=$LASTEXITCODE"
     if ($LASTEXITCODE -ne 0) {
         Write-Host ""
-        Write-Host "O lancador terminou com codigo $LASTEXITCODE."
-        Read-Host "Pressione Enter para fechar"
+        Write-Host "The launcher exited with code $LASTEXITCODE."
+        Read-Host "Press Enter to close"
     }
 }
 catch {
     Write-Log "ERROR: $_"
-    Write-Host "ERRO ao abrir o projeto:"
+    Write-Host "Error opening the project:"
     Write-Host $_
     Write-Host ""
     Write-Host "Log: $Log"
-    Read-Host "Pressione Enter para fechar"
+    Read-Host "Press Enter to close"
     exit 1
 }

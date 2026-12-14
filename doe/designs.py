@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from .i18n import T, register
+from .i18n import register
 
 # "I" is skipped because it denotes the identity in defining relations.
 LETTERS = "ABCDEFGHJKLMNOPQRSTUVWXYZ"
@@ -148,17 +148,14 @@ def mixture_factors(names, lows, highs, total: float, unit: str = "") -> list[Fa
     lows = [float(v) for v in lows]
     highs = [float(v) for v in highs]
     if len(names) < 2:
-        raise ValueError(T("Uma mistura precisa de pelo menos 2 componentes.",
-                           "A mixture needs at least 2 components."))
+        raise ValueError(("A mixture needs at least 2 components."))
     if any(h < lo for lo, h in zip(lows, highs)) or any(lo < 0 for lo in lows):
-        raise ValueError(T("Em cada componente: 0 <= mínimo <= máximo.", "For each component: 0 <= min <= max."))
+        raise ValueError(("For each component: 0 <= min <= max."))
     scale = total - sum(lows)
     if scale <= 0:
-        raise ValueError(T("A soma dos mínimos deve ser menor que o total da mistura.",
-                           "The sum of the minimums must be smaller than the mixture total."))
+        raise ValueError(("The sum of the minimums must be smaller than the mixture total."))
     if sum(highs) < total - 1e-9:
-        raise ValueError(T("A soma dos máximos deve ser maior ou igual ao total da mistura.",
-                           "The sum of the maximums must be at least the mixture total."))
+        raise ValueError(("The sum of the maximums must be at least the mixture total."))
     highs = [min(h, lo + scale) for lo, h in zip(lows, highs)]
     return [Factor(n, lo, h, unit, MIXTURE, mix_scale=scale) for n, lo, h in zip(names, lows, highs)]
 
@@ -199,8 +196,7 @@ def frame_to_coded(df: pd.DataFrame, factors: list[Factor]) -> np.ndarray:
             labels = df[f.name].map(label_str)
             bad = sorted(set(labels) - set(lut))
             if bad:
-                raise ValueError(T(f"Fator {f.name}: níveis não cadastrados {bad}.",
-                                   f"Factor {f.name}: unknown levels {bad}."))
+                raise ValueError((f"Factor {f.name}: unknown levels {bad}."))
             cols.append(labels.map(lut).to_numpy(float))
         else:
             cols.append(f.to_coded(pd.to_numeric(df[f.name], errors="coerce").to_numpy(float)))
@@ -296,8 +292,7 @@ def plackett_burman(k: int) -> np.ndarray:
         if n - 1 >= k:
             break
     else:
-        raise ValueError(T("Plackett-Burman disponível para até 23 fatores.",
-                           "Plackett-Burman is available for up to 23 factors."))
+        raise ValueError(("Plackett-Burman is available for up to 23 factors."))
     if n in (8, 16):
         m = _sylvester(n)[:, 1:]
     else:
@@ -310,8 +305,7 @@ def plackett_burman(k: int) -> np.ndarray:
 
 def box_behnken(k: int) -> np.ndarray:
     if k < 3:
-        raise ValueError(T("Box-Behnken requer pelo menos 3 fatores numéricos.",
-                           "Box-Behnken needs at least 3 numeric factors."))
+        raise ValueError(("Box-Behnken needs at least 3 numeric factors."))
     rows = []
     for i, j in itertools.combinations(range(k), 2):
         for a, b in itertools.product([-1.0, 1.0], repeat=2):
@@ -353,9 +347,7 @@ def bbd_orthogonal_block_map(k: int, n_blocks: int) -> dict[tuple[int, int], int
             [(0, 2), (2, 4), (1, 4), (1, 3), (0, 3)],
         ]
     else:
-        raise ValueError(T(f"Box-Behnken com {k} fatores não admite {n_blocks} blocos ortogonais "
-                           "(use 1 bloco, ou réplicas como blocos).",
-                           f"Box-Behnken with {k} factors does not allow {n_blocks} orthogonal "
+        raise ValueError((f"Box-Behnken with {k} factors does not allow {n_blocks} orthogonal "
                            "blocks (use 1 block, or replicates as blocks)."))
     out: dict[tuple[int, int], int] = {}
     for b, group in enumerate(groups, start=1):
@@ -393,8 +385,7 @@ def ccd_alpha(k: int) -> float:
 def central_composite(k: int, ccd_type: str = "CCC") -> tuple[np.ndarray, np.ndarray, float]:
     """Returns (factorial portion, axial portion, alpha)."""
     if not 2 <= k <= 8:
-        raise ValueError(T("CCD disponível para 2 a 8 fatores numéricos.",
-                           "CCD is available for 2 to 8 numeric factors."))
+        raise ValueError(("CCD is available for 2 to 8 numeric factors."))
     p = _ccd_factorial_p(k)
     fact = two_level_full(k) if p == 0 else fractional_factorial(k, p)[0]
     alpha = 1.0 if ccd_type == "CCF" else len(fact) ** 0.25
@@ -431,8 +422,7 @@ def block_generators(k: int, p: int, n_blocks: int) -> tuple[list[frozenset[int]
     b = int(round(np.log2(n_blocks)))
     m = k - p
     if 2 ** b != n_blocks or b < 1 or b >= m:
-        raise ValueError(T("Número de blocos inválido para este planejamento.",
-                           "Invalid number of blocks for this design."))
+        raise ValueError(("Invalid number of blocks for this design."))
     words = defining_relation(k, p)
     lens = _effect_len_table(m, k, words)
     cands = sorted(lens, key=lambda w: (-lens[w], sorted(w)))
@@ -589,36 +579,29 @@ def build_design(
     if kind in ("full2", "frac", "pb"):
         for i in cat:
             if len(factors[i].levels) != 2:
-                raise ValueError(T(f"O fator categórico {factors[i].name} precisa ter exatamente 2 níveis "
-                                   "neste planejamento (use fatorial multinível ou D-ótimo).",
-                                   f"Categorical factor {factors[i].name} must have exactly 2 levels in this "
+                raise ValueError((f"Categorical factor {factors[i].name} must have exactly 2 levels in this "
                                    "design (use a multilevel factorial or D-optimal)."))
         p = 0
         if kind == "full2":
             base = two_level_full(k)
-            name = T(f"Fatorial completo 2^{k}", f"2^{k} full factorial")
+            name = (f"2^{k} full factorial")
         elif kind == "frac":
             p = fraction_p
             base, res, alias = fractional_factorial(k, p)
             roman = {3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII"}.get(res, str(res))
-            name = T(f"Fatorial fracionado 2^({k}-{p}) resolução {roman}",
-                     f"2^({k}-{p}) fractional factorial, resolution {roman}")
+            name = (f"2^({k}-{p}) fractional factorial, resolution {roman}")
             if res == 3:
-                notes.append(T("Resolução III: efeitos principais confundidos com interações de 2 fatores.",
-                               "Resolution III: main effects aliased with two-factor interactions."))
+                notes.append(("Resolution III: main effects aliased with two-factor interactions."))
             elif res == 4:
-                notes.append(T("Resolução IV: interações de 2 fatores confundidas entre si.",
-                               "Resolution IV: two-factor interactions aliased with each other."))
+                notes.append(("Resolution IV: two-factor interactions aliased with each other."))
         else:
             base = plackett_burman(k)
-            name = T(f"Plackett-Burman com {len(base)} corridas", f"Plackett-Burman with {len(base)} runs")
-            notes.append(T("Plackett-Burman estima apenas efeitos principais (triagem).",
-                           "Plackett-Burman estimates main effects only (screening)."))
+            name = (f"Plackett-Burman with {len(base)} runs")
+            notes.append(("Plackett-Burman estimates main effects only (screening)."))
         bl = np.ones(len(base), int)
         if n_blocks > 1:
             if kind == "pb":
-                raise ValueError(T("Blocos em Plackett-Burman: use réplicas como blocos.",
-                                   "Blocks in Plackett-Burman: use replicates as blocks."))
+                raise ValueError(("Blocks in Plackett-Burman: use replicates as blocks."))
             gens, order = block_generators(k, p, n_blocks)
             bl = block_labels(base[:, : k - p], gens)
             conf = []
@@ -628,11 +611,9 @@ def build_design(
                     for x in sub:
                         w = w ^ x
                     conf.append(_word(w))
-            notes.append(T(f"{n_blocks} blocos. Efeitos confundidos com blocos: {', '.join(conf)}.",
-                           f"{n_blocks} blocks. Effects confounded with blocks: {', '.join(conf)}."))
+            notes.append((f"{n_blocks} blocks. Effects confounded with blocks: {', '.join(conf)}."))
             if order <= 2:
-                notes.append(T("Atenção: há efeitos de ordem <= 2 confundidos com blocos.",
-                               "Warning: effects of order <= 2 are confounded with blocks."))
+                notes.append(("Warning: effects of order <= 2 are confounded with blocks."))
         coded = base.copy()
         for i in cat:
             coded[:, i] = (base[:, i] > 0).astype(float)
@@ -646,8 +627,7 @@ def build_design(
                 blk += list(bl + rep * nb)
         if center_points > 0:
             if not num:
-                raise ValueError(T("Pontos centrais exigem pelo menos um fator numérico.",
-                                   "Center points need at least one numeric factor."))
+                raise ValueError(("Center points need at least one numeric factor."))
             n_blk = sorted(set(blk)) if blocked else [1]
             for b in n_blk:
                 for combo in cat_combos():
@@ -655,18 +635,16 @@ def build_design(
                     types += ["Central"] * center_points
                     blk += [b] * center_points
             if cat:
-                notes.append(T("Pontos centrais repetidos em cada combinação dos fatores categóricos.",
-                               "Center points repeated for every combination of the categorical factors."))
+                notes.append(("Center points repeated for every combination of the categorical factors."))
             if len(n_blk) > 1:
-                notes.append(T(f"{center_points} ponto(s) central(is) em cada bloco.",
-                               f"{center_points} center point(s) in each block."))
+                notes.append((f"{center_points} center point(s) in each block."))
     elif kind == "fullgen":
         lv = levels or [3] * k
         grids = []
         for i, f in enumerate(factors):
             grids.append(np.arange(len(f.levels), dtype=float) if f.is_categorical else np.linspace(-1, 1, lv[i]))
         base = np.array(list(itertools.product(*grids[::-1])))[:, ::-1]
-        name = T("Fatorial completo ", "Full factorial ") + " x ".join(
+        name = ("Full factorial ") + " x ".join(
             str(len(f.levels) if f.is_categorical else lv[i]) for i, f in enumerate(factors))
         for rep in range(replicates):
             rows.append(base)
@@ -682,27 +660,21 @@ def build_design(
         kn = len(num)
         combos = cat_combos()
         if kind == "bbd":
-            name = T(f"Box-Behnken com {kn} fatores numéricos", f"Box-Behnken with {kn} numeric factors")
+            name = (f"Box-Behnken with {kn} numeric factors")
             if n_blocks > 1 and n_blocks not in block_options("bbd", kn):
-                raise ValueError(T(f"Box-Behnken com {kn} fatores não admite {n_blocks} blocos ortogonais.",
-                                   f"Box-Behnken with {kn} factors does not allow {n_blocks} orthogonal blocks."))
+                raise ValueError((f"Box-Behnken with {kn} factors does not allow {n_blocks} orthogonal blocks."))
             edge, edge_blk = box_behnken_blocks(kn, 1 if blocks_by_rep else n_blocks)
             parts = [(edge[edge_blk == b], "Aresta", int(b)) for b in sorted(set(edge_blk))]
             if n_blocks > 1 and not blocks_by_rep:
-                notes.append(T(f"{n_blocks} blocos ortogonais (pares de fatores agrupados; "
-                               "pontos centrais em cada bloco).",
-                               f"{n_blocks} orthogonal blocks (factor pairs grouped; "
+                notes.append((f"{n_blocks} orthogonal blocks (factor pairs grouped; "
                                "center points in every block)."))
         else:
             fact, axial, alpha = central_composite(kn, ccd_type)
-            name = T(f"Composto central {ccd_type} com {kn} fatores numéricos",
-                     f"Central composite {ccd_type} with {kn} numeric factors")
+            name = (f"Central composite {ccd_type} with {kn} numeric factors")
             if ccd_type == "CCC":
-                notes.append(T(f"alpha = {alpha:.4f}: os pontos axiais ficam FORA dos limites digitados.",
-                               f"alpha = {alpha:.4f}: the axial points lie OUTSIDE the typed limits."))
+                notes.append((f"alpha = {alpha:.4f}: the axial points lie OUTSIDE the typed limits."))
             elif ccd_type == "CCI":
-                notes.append(T(f"alpha = {alpha:.4f}: os pontos fatoriais foram encolhidos para caber nos limites.",
-                               f"alpha = {alpha:.4f}: the factorial points were shrunk to fit inside the limits."))
+                notes.append((f"alpha = {alpha:.4f}: the factorial points were shrunk to fit inside the limits."))
             if n_blocks > 1:
                 nf = n_blocks - 1
                 if nf == 1:
@@ -712,16 +684,12 @@ def build_design(
                     gens, _ = block_generators(kn, pf, nf)
                     fb = block_labels(np.sign(fact[:, : kn - pf]), gens)
                 parts = [(fact[fb == b], "Fatorial", b) for b in range(1, nf + 1)] + [(axial, "Axial", n_blocks)]
-                notes.append(T(f"{n_blocks} blocos: parte fatorial em {nf} bloco(s) e pontos axiais no último. "
-                               "Pontos centrais em cada bloco.",
-                               f"{n_blocks} blocks: factorial part in {nf} block(s) and axial points in the last "
+                notes.append((f"{n_blocks} blocks: factorial part in {nf} block(s) and axial points in the last "
                                "one. Center points in every block."))
             else:
                 parts = [(fact, "Fatorial", 1), (axial, "Axial", 1)]
         if cat:
-            notes.append(T(f"Planejamento repetido para cada uma das {len(combos)} combinações dos fatores "
-                           "categóricos.",
-                           f"Design repeated for each of the {len(combos)} combinations of the categorical factors."))
+            notes.append((f"Design repeated for each of the {len(combos)} combinations of the categorical factors."))
         for rep in range(replicates):
             for combo in combos:
                 for part, typ, b in parts:
@@ -737,14 +705,12 @@ def build_design(
                     types += ["Central"] * center_points
                     blk += [b] * center_points
             if len(block_ids) > 1:
-                notes.append(T(f"{center_points} ponto(s) central(is) em cada bloco.",
-                               f"{center_points} center point(s) in each block."))
+                notes.append((f"{center_points} center point(s) in each block."))
     else:
-        raise ValueError(T(f"Tipo de planejamento desconhecido: {kind}", f"Unknown design type: {kind}"))
+        raise ValueError((f"Unknown design type: {kind}"))
 
     if blocks_by_rep:
-        notes.append(T(f"Cada réplica forma um bloco ({replicates} blocos).",
-                       f"Each replicate is a block ({replicates} blocks)."))
+        notes.append((f"Each replicate is a block ({replicates} blocks)."))
     coded = np.vstack(rows)
     df = assemble_frame(coded, types, factors, responses, np.array(blk) if blocked else None,
                         randomize, seed)
@@ -786,18 +752,15 @@ def frame_to_factors(df: pd.DataFrame) -> list[Factor]:
         if kind_label.startswith("Cat"):
             levels = parse_levels(r.get("Níveis (categóricos)"))
             if len(levels) < 2 or len(set(levels)) != len(levels):
-                raise ValueError(T(f"Fator categórico {name}: informe 2 ou mais níveis diferentes "
-                                   "separados por ponto e vírgula (ex.: A; B; C).",
-                                   f"Categorical factor {name}: type 2 or more different levels separated by "
+                raise ValueError((f"Categorical factor {name}: type 2 or more different levels separated by "
                                    "semicolons (e.g. A; B; C)."))
             out.append(Factor(name=name, unit=unit, kind=CATEGORICAL, levels=levels))
         else:
             lo, hi = r.get("Mínimo (-1)"), r.get("Máximo (+1)")
             if pd.isna(lo) or pd.isna(hi):
-                raise ValueError(T(f"Fator {name}: informe mínimo e máximo.", f"Factor {name}: type low and high."))
+                raise ValueError((f"Factor {name}: type low and high."))
             if float(hi) <= float(lo):
-                raise ValueError(T(f"Fator {name}: o máximo deve ser maior que o mínimo.",
-                                   f"Factor {name}: high must be greater than low."))
+                raise ValueError((f"Factor {name}: high must be greater than low."))
             out.append(Factor(name=name, low=float(lo), high=float(hi), unit=unit))
     return out
 
@@ -810,7 +773,7 @@ def frame_to_all_factors(df: pd.DataFrame, total: float | None = None) -> list[F
     out: list[Factor] = []
     if len(mix):
         if total is None:
-            raise ValueError(T("Informe o total da mistura.", "Type the mixture total."))
+            raise ValueError(("Type the mixture total."))
         unit = mix["Unidade"].iloc[0] if "Unidade" in mix else ""
         out = mixture_factors(list(mix["Nome"].astype(str).str.strip()), mix["Mínimo (-1)"].fillna(0),
                               mix["Máximo (+1)"].fillna(total), total, "" if pd.isna(unit) else str(unit))

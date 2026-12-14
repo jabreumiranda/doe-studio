@@ -10,7 +10,7 @@ from scipy import stats
 
 from .analysis import TRANSFORMS, FitResult
 from .designs import LETTERS, MIXTURE, Factor, mixture_idx
-from .i18n import T, tr
+from .i18n import tr
 from .optimize import Goal, overall_desirability
 from .style import S, colorscale, palette, rgba
 
@@ -52,14 +52,13 @@ def significance_heatmap(
     Absent / non-significant cells are coded as **0** (and 0 is on the colorbar via ``zmin=0``).
     """
     if len(responses) == 0 or len(terms) == 0 or p_matrix.size == 0:
-        return _empty(T("Sem termos com p-valor para o mapa.",
-                        "No terms with p-values for the map."))
+        return _empty(("No terms with p-values for the map."))
     P = np.asarray(p_matrix, float)
     z = np.where(np.isfinite(P), -np.log10(np.clip(P, 1e-16, 1.0)), 0.0)
     zmax = float(np.nanmax(z)) if np.any(z > 0) else 1.0
     y_labels = [r if len(r) < 42 else r[:40] + "…" for r in responses]
     # Hover: show p when present; for zeros (n.s. / absent) say so explicitly.
-    absent = T("n.s. / ausente (= 0)", "n.s. / absent (= 0)")
+    absent = ("n.s. / absent (= 0)")
     custom = np.empty(P.shape, dtype=object)
     for i in range(P.shape[0]):
         for j in range(P.shape[1]):
@@ -73,8 +72,8 @@ def significance_heatmap(
         colorscale="YlOrRd",
         colorbar=dict(title="−log₁₀ p"),
         hovertemplate=(
-            T("Resposta", "Response") + ": %{y}<br>"
-            + T("Termo", "Term") + ": %{x}<br>"
+            ("Response") + ": %{y}<br>"
+            + ("Term") + ": %{x}<br>"
             + "−log₁₀ p = %{z:.2f}<br>"
             + "p = %{customdata}<extra></extra>"
         ),
@@ -84,15 +83,12 @@ def significance_heatmap(
     thr = -np.log10(max(alpha, 1e-16))
     return _layout(
         fig,
-        title=title or T("Quais fatores são significativos em quais respostas?",
-                         "Which factors are significant for which responses?"),
+        title=title or ("Which factors are significant for which responses?"),
         xaxis=dict(tickangle=-35),
         height=max(420, 28 * len(responses) + 160),
         margin=dict(l=160, r=80, t=60, b=100),
         annotations=[dict(
-            text=T(f"Escala: −log₁₀ p de 0 a {zmax:.2f} (α = {alpha:g} → limiar ≈ {thr:.2f}; "
-                   f"célula vazia = 0)",
-                   f"Scale: −log₁₀ p from 0 to {zmax:.2f} (α = {alpha:g} → threshold ≈ {thr:.2f}; "
+            text=(f"Scale: −log₁₀ p from 0 to {zmax:.2f} (α = {alpha:g} → threshold ≈ {thr:.2f}; "
                    f"empty cell = 0)"),
             xref="paper", yref="paper", x=0, y=1.08, showarrow=False,
             font=dict(size=11, color=S("axis_title_color")),
@@ -104,28 +100,25 @@ def pareto_chart(fit: FitResult) -> go.Figure:
     names = fit.pareto_names
     vals = np.asarray(fit.pareto_values, float)
     if len(vals) == 0 or not np.any(np.isfinite(vals)):
-        return _empty(T("Sem termos para o gráfico de Pareto (modelo linear de mistura ou sem erro).",
-                        "No terms for the Pareto chart (linear mixture model or no error)."))
+        return _empty(("No terms for the Pareto chart (linear mixture model or no error)."))
     order = np.argsort(np.nan_to_num(vals, nan=-1))
     ref = fit.pareto_ref
     colors = [S("sig_color") if np.isfinite(ref) and vals[i] > ref else S("ns_color") for i in order]
     fig = go.Figure(go.Bar(x=vals[order], y=[names[i] for i in order], orientation="h", marker_color=colors))
-    xlab = {"t": T("Efeito padronizado |t|", "Standardized effect |t|"),
-            "Lenth": T("|Efeito| / PSE (Lenth)", "|Effect| / PSE (Lenth)")}.get(fit.p_method, "|t|")
+    xlab = {"t": ("Standardized effect |t|"),
+            "Lenth": ("|Effect| / PSE (Lenth)")}.get(fit.p_method, "|t|")
     if np.isfinite(ref):
         fig.add_vline(x=ref, line_dash="dash", line_color=S("ref_color"),
                       annotation_text=f"{ref:.3f} (α = {fit.alpha:g})", annotation_position="top")
-    return _layout(fig, title=T(f"Gráfico de Pareto dos efeitos padronizados - {fit.response}",
-                                f"Pareto chart of standardized effects - {fit.response}"),
-                   xaxis_title=xlab, yaxis_title=T("Termo", "Term"), height=max(350, 28 * len(names) + 150),
+    return _layout(fig, title=(f"Pareto chart of standardized effects - {fit.response}"),
+                   xaxis_title=xlab, yaxis_title=("Term"), height=max(350, 28 * len(names) + 150),
                    showlegend=False)
 
 
 def half_normal_plot(fit: FitResult) -> go.Figure:
     cols = [j for j, c in enumerate(fit.columns) if c.term is not None]
     if fit.mixture or len(cols) < 2:
-        return _empty(T("Gráfico meio-normal disponível apenas para planejamentos de processo.",
-                        "Half-normal plot is available for process designs only."))
+        return _empty(("Half-normal plot is available for process designs only."))
     effects = 2 * fit.beta[cols]
     names = [fit.columns[j].label for j in cols]
     a = np.abs(effects)
@@ -140,11 +133,10 @@ def half_normal_plot(fit: FitResult) -> go.Figure:
     if len(small) and small.max() > 0:
         slope = np.sum(q[: len(small)] * small) / np.sum(small ** 2)
         xs = np.array([0, a.max()])
-        fig.add_trace(go.Scatter(x=xs, y=slope * xs, mode="lines", name=T("Reta do ruído", "Noise line"),
+        fig.add_trace(go.Scatter(x=xs, y=slope * xs, mode="lines", name=("Noise line"),
                                  line=dict(dash="dash", color=S("ref_color"))))
-    return _layout(fig, title=T(f"Gráfico meio-normal dos efeitos - {fit.response}",
-                                f"Half-normal plot of effects - {fit.response}"),
-                   xaxis_title=T("|Efeito|", "|Effect|"), yaxis_title=T("Quantil meio-normal", "Half-normal quantile"),
+    return _layout(fig, title=(f"Half-normal plot of effects - {fit.response}"),
+                   xaxis_title=("|Effect|"), yaxis_title=("Half-normal quantile"),
                    showlegend=False, height=450)
 
 
@@ -161,7 +153,7 @@ def main_effects_plot(fit: FitResult, ref: np.ndarray | None = None, idx: list[i
     idx = [i for i in range(fit.k) if fit.factors[i].kind != MIXTURE] if idx is None else idx
     k = len(idx)
     if k == 0:
-        return _empty(T("Não há fatores de processo.", "There are no process factors."))
+        return _empty(("There are no process factors."))
     ref = fit.reference() if ref is None else ref
     cols = min(k, 4)
     rows = int(np.ceil(k / cols))
@@ -190,13 +182,12 @@ def main_effects_plot(fit: FitResult, ref: np.ndarray | None = None, idx: list[i
         if "IC 95% inf" in iv:
             fig.add_trace(go.Scatter(x=np.r_[xr, xr[::-1]], y=np.r_[iv["IC 95% sup"], iv["IC 95% inf"][::-1]],
                                      fill="toself", fillcolor=rgba(color, 0.15), line=dict(width=0),
-                                     showlegend=False, hoverinfo="skip", name=T(f"IC 95% {f.name}", f"95% CI {f.name}")),
+                                     showlegend=False, hoverinfo="skip", name=(f"95% CI {f.name}")),
                           row=r, col=c)
         fig.add_trace(go.Scatter(x=xr, y=iv["Previsto"], mode="lines", line=dict(color=color, width=S("line_width")),
                                  showlegend=False, name=f.name), row=r, col=c)
     fig.update_yaxes(title_text=fit.response, col=1)
-    return _layout(fig, title=T(f"Efeitos principais (demais fatores no ponto de referência) - {fit.response}",
-                                f"Main effects (other factors at the reference point) - {fit.response}"),
+    return _layout(fig, title=(f"Main effects (other factors at the reference point) - {fit.response}"),
                    height=330 * rows)
 
 
@@ -207,8 +198,8 @@ def interaction_plot(fit: FitResult, i: int, j: int, ref: np.ndarray | None = No
     if fj.is_categorical:
         series = [(lv, f"{fj.name} = {name}") for lv, name in enumerate(fj.levels)]
     else:
-        series = [(lo[j], f"{fj.name} = {fj.to_real(lo[j]):.4g} ({T('baixo', 'low')})"),
-                  (hi[j], f"{fj.name} = {fj.to_real(hi[j]):.4g} ({T('alto', 'high')})")]
+        series = [(lo[j], f"{fj.name} = {fj.to_real(lo[j]):.4g} ({('low')})"),
+                  (hi[j], f"{fj.name} = {fj.to_real(hi[j]):.4g} ({('high')})")]
     pal = palette()
     fig = go.Figure()
     for s, (level, name) in enumerate(series):
@@ -225,8 +216,7 @@ def interaction_plot(fit: FitResult, i: int, j: int, ref: np.ndarray | None = No
             xs, X = _sweep(fit, r, i)
             fig.add_trace(go.Scatter(x=fi.to_real(xs), y=fit.predict(X), mode="lines", name=name,
                                      line=dict(color=color, width=S("line_width"))))
-    return _layout(fig, title=T(f"Interação {fi.name} x {fj.name} - {fit.response}",
-                                f"Interaction {fi.name} x {fj.name} - {fit.response}"),
+    return _layout(fig, title=(f"Interaction {fi.name} x {fj.name} - {fit.response}"),
                    xaxis_title=_axis_title(fi), yaxis_title=fit.response, height=450)
 
 
@@ -239,9 +229,8 @@ def perturbation_plot(fit: FitResult, ref: np.ndarray | None = None) -> go.Figur
         fig.add_trace(go.Scatter(x=xs - ref[i], y=fit.predict(X), mode="lines",
                                  line=dict(width=S("line_width"), color=pal[n % len(pal)]),
                                  name=f"{LETTERS[i]}: {fit.factors[i].name}"))
-    return _layout(fig, title=T(f"Gráfico de perturbação - {fit.response}", f"Perturbation plot - {fit.response}"),
-                   xaxis_title=T("Desvio do ponto de referência (unidades codificadas)",
-                                 "Deviation from the reference point (coded units)"),
+    return _layout(fig, title=(f"Perturbation plot - {fit.response}"),
+                   xaxis_title=("Deviation from the reference point (coded units)"),
                    yaxis_title=fit.response, height=450)
 
 
@@ -281,9 +270,9 @@ def surface_3d(fit: FitResult, i: int, j: int, ref: np.ndarray, show_points: boo
     if show_points:
         m = _design_points_mask(fit, i, j, ref)
         fig.add_trace(go.Scatter3d(x=fit.factors[i].to_real(fit.Xc[m, i]), y=fit.factors[j].to_real(fit.Xc[m, j]),
-                                   z=fit.y[m], mode="markers", name=T("Observado", "Actual"),
+                                   z=fit.y[m], mode="markers", name=("Actual"),
                                    marker=dict(size=max(2, S("marker_size") - 5), color=S("point_color"))))
-    return _layout(fig, title=T(f"Superfície de resposta - {fit.response}", f"Response surface - {fit.response}"),
+    return _layout(fig, title=(f"Response surface - {fit.response}"),
                    scene=dict(xaxis_title=_axis_title(fit.factors[i]), yaxis_title=_axis_title(fit.factors[j]),
                               zaxis_title=fit.response, aspectmode="cube"),
                    height=650, margin=dict(l=0, r=0, t=50, b=0), showlegend=False)
@@ -300,13 +289,12 @@ def _contour(factors, i, j, ref, lo, hi, zfunc: Callable, title: str, ztitle: st
 
 def contour_plot(fit: FitResult, i: int, j: int, ref: np.ndarray, show_points: bool = True) -> go.Figure:
     lo, hi = fit.coded_range
-    fig = _contour(fit.factors, i, j, ref, lo, hi, fit.predict, T(f"Contorno - {fit.response}",
-                                                                  f"Contour - {fit.response}"),
+    fig = _contour(fit.factors, i, j, ref, lo, hi, fit.predict, (f"Contour - {fit.response}"),
                    fit.response, colorscale=colorscale())
     if show_points:
         m = _design_points_mask(fit, i, j, ref)
         fig.add_trace(go.Scatter(x=fit.factors[i].to_real(fit.Xc[m, i]), y=fit.factors[j].to_real(fit.Xc[m, j]),
-                                 mode="markers", name=T("Pontos experimentais", "Design points"), marker=_points()))
+                                 mode="markers", name=("Design points"), marker=_points()))
     return fig
 
 
@@ -401,8 +389,8 @@ def ternary_contour(fit: FitResult, comps, ref: np.ndarray | None = None, show_p
         if len(P):
             x, y = _bary_to_xy(P[:, 0], P[:, 1], P[:, 2])
             fig.add_trace(go.Scatter(x=x, y=y, mode="markers", hoverinfo="skip",
-                                     name=T("Pontos experimentais", "Design points"), marker=_points()))
-    return _layout(fig, title=title or T(f"Contorno da mistura - {fit.response}", f"Mixture contour - {fit.response}"),
+                                     name=("Design points"), marker=_points()))
+    return _layout(fig, title=title or (f"Mixture contour - {fit.response}"),
                    height=620, showlegend=False, plot_bgcolor="white")
 
 
@@ -428,7 +416,7 @@ def ternary_surface(fit: FitResult, comps, ref: np.ndarray | None = None) -> go.
                                text=names, textfont=dict(color=S("axis_title_color"), size=S("axis_title_size"))))
     pad = 0.1
     xr, yr = [-pad, 1 + pad], [-pad, SQ3 + pad]
-    return _layout(fig, title=T(f"Superfície da mistura - {fit.response}", f"Mixture surface - {fit.response}"),
+    return _layout(fig, title=(f"Mixture surface - {fit.response}"),
                    height=650, showlegend=False, margin=dict(l=0, r=0, t=50, b=0),
                    scene=dict(xaxis=dict(visible=False, range=xr), yaxis=dict(visible=False, range=yr),
                               zaxis_title=fit.response, aspectmode="manual",
@@ -450,14 +438,14 @@ def binary_mixture_plot(fit: FitResult, i: int, j: int, ref: np.ndarray) -> go.F
         xr = f_i.to_real(z[ok])
         fig.add_trace(go.Scatter(x=np.r_[xr, xr[::-1]], y=np.r_[iv["IC 95% sup"], iv["IC 95% inf"][::-1]],
                                  fill="toself", fillcolor=rgba(color, 0.15), line=dict(width=0), hoverinfo="skip",
-                                 name=T("IC 95%", "95% CI")))
-    fig.add_trace(go.Scatter(x=f_i.to_real(z[ok]), y=iv["Previsto"], mode="lines", name=T("Previsto", "Predicted"),
+                                 name=("95% CI")))
+    fig.add_trace(go.Scatter(x=f_i.to_real(z[ok]), y=iv["Previsto"], mode="lines", name=("Predicted"),
                              line=dict(width=S("line_width"), color=color)))
     on = _design_points_mask(fit, i, j, ref)
     fig.add_trace(go.Scatter(x=f_i.to_real(fit.Xc[on, i]), y=fit.y[on], mode="markers", marker=_points(),
-                             name=T("Observado", "Actual")))
-    return _layout(fig, title=T(f"Mistura binária - {fit.response}", f"Binary mixture - {fit.response}"),
-                   xaxis_title=T(f"{f_i.name} (o restante é {f_j.name})", f"{f_i.name} (the rest is {f_j.name})"),
+                             name=("Actual")))
+    return _layout(fig, title=(f"Binary mixture - {fit.response}"),
+                   xaxis_title=(f"{f_i.name} (the rest is {f_j.name})"),
                    yaxis_title=fit.response, showlegend=False, height=450)
 
 
@@ -483,10 +471,8 @@ def trace_plot(fit: FitResult, ref: np.ndarray | None = None) -> go.Figure:
         fig.add_trace(go.Scatter(x=deltas[ok] * f.mix_scale, y=fit.predict(X[ok]), mode="lines",
                                  line=dict(width=S("line_width"), color=pal[n % len(pal)]),
                                  name=f"{LETTERS[i]}: {f.name}"))
-    return _layout(fig, title=T(f"Traço de Cox (efeito de cada componente) - {fit.response}",
-                                f"Cox trace plot (effect of each component) - {fit.response}"),
-                   xaxis_title=T("Desvio da mistura de referência (unidades reais)",
-                                 "Deviation from the reference blend (actual units)"),
+    return _layout(fig, title=(f"Cox trace plot (effect of each component) - {fit.response}"),
+                   xaxis_title=("Deviation from the reference blend (actual units)"),
                    yaxis_title=fit.response, height=450)
 
 
@@ -499,51 +485,50 @@ def residual_plots(fit: FitResult) -> go.Figure:
     use_raw = not np.all(np.isfinite(r))
     if use_raw:
         r = rt["Resíduo"].to_numpy()
-    rlab = T("Resíduo", "Residual") if use_raw else T("Resíduo studentizado", "Studentized residual")
+    rlab = ("Residual") if use_raw else ("Studentized residual")
     n = len(r)
     pc, ref = S("ns_color"), S("ref_color")
     mk = dict(color=pc, size=S("marker_size"))
     fig = make_subplots(rows=2, cols=2, subplot_titles=(
-        T("Probabilidade normal dos resíduos", "Normal probability of residuals"),
-        T("Resíduos vs previstos", "Residuals vs predicted"),
-        T("Resíduos vs ordem de execução", "Residuals vs run order"),
-        T("Previsto vs observado", "Predicted vs actual")))
+        ("Normal probability of residuals"),
+        ("Residuals vs predicted"),
+        ("Residuals vs run order"),
+        ("Predicted vs actual")))
     order = np.argsort(r)
     q = stats.norm.ppf((np.arange(1, n + 1) - 0.375) / (n + 0.25))
-    fig.add_trace(go.Scatter(x=r[order], y=q, mode="markers", marker=mk, name=T("Resíduos", "Residuals")), row=1, col=1)
+    fig.add_trace(go.Scatter(x=r[order], y=q, mode="markers", marker=mk, name=("Residuals")), row=1, col=1)
     if np.std(r) > 0:
         slope, intercept = np.polyfit(r[order], q, 1)
         xs = np.array([r.min(), r.max()])
-        fig.add_trace(go.Scatter(x=xs, y=slope * xs + intercept, mode="lines", name=T("Reta normal", "Normal line"),
+        fig.add_trace(go.Scatter(x=xs, y=slope * xs + intercept, mode="lines", name=("Normal line"),
                                  line=dict(color=S("sig_color"), dash="dash")), row=1, col=1)
-    fig.add_trace(go.Scatter(x=fit.fitted_t, y=r, mode="markers", marker=mk, name=T("vs previstos", "vs predicted")),
+    fig.add_trace(go.Scatter(x=fit.fitted_t, y=r, mode="markers", marker=mk, name=("vs predicted")),
                   row=1, col=2)
     fig.add_hline(y=0, line_color=ref, row=1, col=2)
     ro = rt["Ordem Execução"].to_numpy()
     o = np.argsort(ro)
     fig.add_trace(go.Scatter(x=ro[o], y=r[o], mode="lines+markers", marker=mk, line=dict(color=pc),
-                             name=T("vs ordem", "vs order")), row=2, col=1)
+                             name=("vs order")), row=2, col=1)
     fig.add_hline(y=0, line_color=ref, row=2, col=1)
     if not use_raw:
         for row, col in ((1, 2), (2, 1)):
             for lim in (-3, 3):
                 fig.add_hline(y=lim, line_dash="dot", line_color=S("sig_color"), row=row, col=col)
     pred = TRANSFORMS[fit.transform][1](fit.fitted_t)
-    fig.add_trace(go.Scatter(x=fit.y, y=pred, mode="markers", marker=mk, name=T("Previsto vs observado",
-                                                                               "Predicted vs actual")), row=2, col=2)
+    fig.add_trace(go.Scatter(x=fit.y, y=pred, mode="markers", marker=mk, name=("Predicted vs actual")), row=2, col=2)
     lim = [min(fit.y.min(), pred.min()), max(fit.y.max(), pred.max())]
-    fig.add_trace(go.Scatter(x=lim, y=lim, mode="lines", name=T("Diagonal", "Diagonal"),
+    fig.add_trace(go.Scatter(x=lim, y=lim, mode="lines", name=("Diagonal"),
                              line=dict(color=S("sig_color"), dash="dash")), row=2, col=2)
     fig.update_xaxes(title_text=rlab, row=1, col=1)
-    fig.update_yaxes(title_text=T("Quantil normal", "Normal quantile"), row=1, col=1)
-    fig.update_xaxes(title_text=T("Previsto", "Predicted") + ("" if fit.transform == "Nenhuma"
+    fig.update_yaxes(title_text=("Normal quantile"), row=1, col=1)
+    fig.update_xaxes(title_text=("Predicted") + ("" if fit.transform == "Nenhuma"
                                                               else f" ({tr(fit.transform)})"), row=1, col=2)
     fig.update_yaxes(title_text=rlab, row=1, col=2)
-    fig.update_xaxes(title_text=T("Ordem de execução", "Run order"), row=2, col=1)
+    fig.update_xaxes(title_text=("Run order"), row=2, col=1)
     fig.update_yaxes(title_text=rlab, row=2, col=1)
-    fig.update_xaxes(title_text=T("Observado", "Actual"), row=2, col=2)
-    fig.update_yaxes(title_text=T("Previsto", "Predicted"), row=2, col=2)
-    return _layout(fig, title=T(f"Diagnóstico de resíduos - {fit.response}", f"Residual diagnostics - {fit.response}"),
+    fig.update_xaxes(title_text=("Actual"), row=2, col=2)
+    fig.update_yaxes(title_text=("Predicted"), row=2, col=2)
+    return _layout(fig, title=(f"Residual diagnostics - {fit.response}"),
                    height=750, showlegend=False)
 
 
@@ -551,17 +536,16 @@ def box_cox_plot(bc: dict, response: str) -> go.Figure:
     fig = go.Figure(go.Scatter(x=bc["lambdas"], y=bc["ln_sse"], mode="lines", name="ln(SSE)",
                                line=dict(color=S("ns_color"), width=S("line_width"))))
     fig.add_hline(y=bc["limit"], line_dash="dot", line_color=S("ref_color"),
-                  annotation_text=T("limite do IC 95%", "95% CI limit"), annotation_position="top left")
-    for lam, lab, dash in ((bc["low"], T("IC inf", "CI low"), "dot"), (bc["high"], T("IC sup", "CI high"), "dot"),
-                           (bc["best"], T("ótimo", "best"), "dash")):
+                  annotation_text=("95% CI limit"), annotation_position="top left")
+    for lam, lab, dash in ((bc["low"], ("CI low"), "dot"), (bc["high"], ("CI high"), "dot"),
+                           (bc["best"], ("best"), "dash")):
         fig.add_vline(x=lam, line_dash=dash, line_color=S("ref_color"), annotation_text=f"{lab} {lam:.2f}",
                       annotation_position="bottom right")
     cur = bc["current"]
     y_cur = float(np.interp(cur, bc["lambdas"], bc["ln_sse"]))
-    fig.add_trace(go.Scatter(x=[cur], y=[y_cur], mode="markers", name=T("atual", "current"),
+    fig.add_trace(go.Scatter(x=[cur], y=[y_cur], mode="markers", name=("current"),
                              marker=dict(size=S("marker_size") + 5, color=S("sig_color"), symbol="diamond")))
-    return _layout(fig, title=T(f"Box-Cox (transformação de potência) - {response}",
-                                f"Box-Cox (power transform) - {response}"),
+    return _layout(fig, title=(f"Box-Cox (power transform) - {response}"),
                    xaxis_title="λ", yaxis_title="ln(SSE)", height=450, showlegend=False)
 
 
@@ -572,11 +556,11 @@ def fds_plot(se_mean: np.ndarray, title: str | None = None) -> go.Figure:
     for q in (0.5, 0.9):
         v = float(np.quantile(se_mean, q))
         fig.add_hline(y=v, line_dash="dot", line_color=S("ref_color"),
-                      annotation_text=T(f"{q:.0%} da região ≤ {v:.3f}", f"{q:.0%} of the region ≤ {v:.3f}"),
+                      annotation_text=(f"{q:.0%} of the region ≤ {v:.3f}"),
                       annotation_position="top left")
-    return _layout(fig, title=title or T("Fração do espaço do planejamento (FDS)", "Fraction of design space (FDS)"),
-                   xaxis_title=T("Fração da região", "Fraction of the region"),
-                   yaxis_title=T("Erro padrão da média prevista (em σ)", "Std. error of the predicted mean (in σ)"),
+    return _layout(fig, title=title or ("Fraction of design space (FDS)"),
+                   xaxis_title=("Fraction of the region"),
+                   yaxis_title=("Std. error of the predicted mean (in σ)"),
                    height=420, showlegend=False)
 
 
@@ -596,11 +580,11 @@ def desirability_contour(fits: dict[str, FitResult], goals: dict[str, Goal], i: 
     def zf(X):
         return overall_desirability(fits, goals, X)[0]
 
-    fig = _contour(factors, i, j, ref, lower, upper, zf, T("Desejabilidade global (D)", "Overall desirability (D)"),
+    fig = _contour(factors, i, j, ref, lower, upper, zf, ("Overall desirability (D)"),
                    "D", colorscale=colorscale("desirability"), zmin=0, zmax=1)
     if best is not None:
         fig.add_trace(_star(factors[i].to_real(best[i]), factors[j].to_real(best[j]), "#000000",
-                            T("Ótimo", "Optimum")))
+                            ("Optimum")))
     return fig
 
 
@@ -612,11 +596,11 @@ def desirability_ternary(fits: dict[str, FitResult], goals: dict[str, Goal], com
         return overall_desirability(fits, goals, X)[0]
 
     fig = ternary_contour(fit, comps, ref, show_points=False, zfunc=zf,
-                          title=T("Desejabilidade global (D)", "Overall desirability (D)"), ztitle="D",
+                          title=("Overall desirability (D)"), ztitle="D",
                           scale_kind="desirability", zrange=(0, 1))
     if best is not None:
         x, y = _bary_to_xy(*best[list(comps)])
-        fig.add_trace(_star(x, y, "#000000", T("Ótimo", "Optimum")))
+        fig.add_trace(_star(x, y, "#000000", ("Optimum")))
     return fig
 
 
@@ -627,7 +611,7 @@ def mark_point(fig: go.Figure, fit: FitResult, point: np.ndarray, axes) -> go.Fi
     else:
         i, j = axes
         x, y = fit.factors[i].to_real(point[i]), fit.factors[j].to_real(point[j])
-    fig.add_trace(_star(x, y, S("sig_color"), T("Ótimo", "Optimum")))
+    fig.add_trace(_star(x, y, S("sig_color"), ("Optimum")))
     return fig
 
 
@@ -672,7 +656,7 @@ def acceptance_contour(
         Z = np.asarray(zfunc(X), float).reshape(shape)
         fig = go.Figure(go.Contour(
             x=xa, y=xb, z=Z, zmin=0, zmax=1, colorscale=_ACCEPT_COLORS,
-            colorbar=dict(title=ztitle or T("Aceito", "Accept")),
+            colorbar=dict(title=ztitle or ("Accept")),
             contours=dict(start=0, end=1, size=1, showlabels=False)))
         fig = _layout(fig, title=title, xaxis_title=_axis_title(factors[i]),
                       yaxis_title=_axis_title(factors[j]), height=600, showlegend=False)
@@ -681,7 +665,7 @@ def acceptance_contour(
                        colorscale=colorscale())
     if mark is not None:
         fig.add_trace(_star(factors[i].to_real(mark[i]), factors[j].to_real(mark[j]),
-                            "#000000", mark_name or T("Referência", "Reference")))
+                            "#000000", mark_name or ("Reference")))
     return fig
 
 
@@ -697,4 +681,4 @@ def support_contour(
 ) -> go.Figure:
     """Map of design support: 0=extrapolation, 0.5=edge, 1=supported."""
     return _contour(factors, i, j, ref, lower, upper, zfunc, title,
-                    T("Suporte", "Support"), colorscale=_SUPPORT_COLORS, zmin=0, zmax=1)
+                    ("Support"), colorscale=_SUPPORT_COLORS, zmin=0, zmax=1)

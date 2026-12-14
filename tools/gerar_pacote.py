@@ -15,10 +15,10 @@ INCLUDE = ["app.py", "requirements.txt", "constraints.txt", "requirements-dev.tx
            "Iniciar_DoE.command", "Abrir_Doestudio.bat", "Abrir_Doestudio.ps1", "Abrir_Doestudio.command",
            "Associar_Extensao_Doestudio.bat", "Associar_Extensao_Doestudio.command",
            "Desassociar_Extensao_Doestudio.bat", "README Windows.md", "README MacOS.md",
-           "README.md", "LICENSE", "CITATION.cff", "doe", "tests",
+           "README.md", "LICENSE", "CITATION.cff", "examples", "doe", "tests",
            "tools/check_env.py", "tools/associate_doestudio.py", "docs", ".streamlit"]
 SKIP_DIRS = {"__pycache__", ".pytest_cache", ".venv", ".venv-mac", "DoE Studio Project.app"}
-SKIP_NAMES = {"pyvenv.cfg"}
+SKIP_NAMES = {"pyvenv.cfg", "AUDIT_AND_PLAN.md"}
 SKIP_SUFFIXES = {".pyc", ".pyo"}
 # Local scratch from preference tests. Not part of the distributed suite.
 SKIP_TREES = ("tests/_tmp_prefs",)
@@ -37,7 +37,7 @@ def files() -> list[Path]:
     for name in INCLUDE:
         p = ROOT / name
         if not p.exists():
-            sys.exit(f"Arquivo não encontrado / missing file: {name}")
+            sys.exit(f"Missing file: {name}")
         if p.is_file():
             out.append(p)
             continue
@@ -73,5 +73,5 @@ if __name__ == "__main__":
     path = main()
     with zipfile.ZipFile(path) as z:
         n = len(z.namelist())
-    print(f"Pacote criado / package created: {path}")
-    print(f"{n} arquivos, {path.stat().st_size / 1024:.0f} KB")
+    print(f"Package created: {path}")
+    print(f"{n} files, {path.stat().st_size / 1024:.0f} KB")

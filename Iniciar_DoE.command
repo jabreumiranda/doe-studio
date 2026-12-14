@@ -32,7 +32,7 @@ find_python() {
 stop() {
     echo "$1"
     echo "$2"
-    read -r -p "Pressione Enter para sair / Press Enter to exit..."
+    read -r -p "Press Enter to exit..."
     exit 1
 }
 
@@ -43,15 +43,14 @@ if [ "$DOE_CHECK_ONLY" = "1" ]; then
 fi
 
 if [ "$STATUS" = "INCOMPLETE" ]; then
-    echo "Instalando dependencias / installing dependencies..."
+    echo "Installing dependencies..."
     "$VPY" -m pip install --disable-pip-version-check -r requirements.txt -c constraints.txt
     STATUS=$(env_status)
 fi
 
 if [ "$STATUS" != "OK" ]; then
-    PY=$(find_python) || stop "Python 3.12 ou mais recente nao encontrado / Python 3.12 or newer not found." \
-                              "Instale em / Install from: https://www.python.org/downloads/macos/"
-    echo "Preparando o ambiente do DoE Studio, aguarde alguns minutos..."
+    PY=$(find_python) || stop "Python 3.12 or newer not found." \
+                              "Install from: https://www.python.org/downloads/macos/"
     echo "Setting up the DoE Studio environment, please wait a few minutes..."
     rm -rf "$VENV"
     "$PY" -m venv "$VENV" &&
@@ -59,8 +58,8 @@ if [ "$STATUS" != "OK" ]; then
     STATUS=$(env_status)
     if [ "$STATUS" != "OK" ]; then
         rm -rf "$VENV"
-        stop "Falha na instalacao. Verifique a internet e tente de novo." \
-             "Installation failed. Check the internet connection and try again."
+        stop "Installation failed. Check the internet connection and try again." \
+             "If it persists, delete the $VENV folder and start again."
     fi
 fi
 

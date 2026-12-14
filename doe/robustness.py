@@ -13,15 +13,46 @@ import pandas as pd
 
 from .analysis import FitResult
 from .designs import CATEGORICAL, Factor, coded_to_frame, is_mixture
-from .i18n import T
+from .i18n import register
 
-# Acceptance modes (internal keys). Labels are translated in the UI.
+# Acceptance modes (internal keys). Labels are shown in English.
+register({
+    "Confiabilidade": "Reliability",
+    "Motivo": "Reason",
+    "Elegível DS definitivo": "Definitive design-space eligible",
+    "Exploratório": "Exploratory",
+    "Transformação": "Transform",
+    "N termos": "Terms",
+    "p modelo": "Model p-value",
+    "p falta de ajuste": "Lack-of-fit p-value",
+    "IP ok": "PI ok",
+    "Falhas": "Failures",
+    "% falhas": "% failures",
+    "Mín. aceitável": "Acceptable minimum",
+    "Máx. aceitável": "Acceptable maximum",
+    "Mín. (codificado)": "Minimum (coded)",
+    "Máx. (codificado)": "Maximum (coded)",
+    "Limita no mín.": "Limiting at the minimum",
+    "Limita no máx.": "Limiting at the maximum",
+    "Passa": "Passes",
+    "Modo": "Mode",
+    "Corrida": "Run",
+    "Passa previsto": "Predicted pass",
+    "Critério": "Criterion",
+    "Status modelo": "Model status",
+    "d individual": "Individual d",
+    "Aceitação": "Acceptance",
+    "Observado": "Observed",
+    "Erro": "Error",
+    "Erro relativo": "Relative error",
+    "Passa observado": "Observed pass",
+})
 MODES = ("min", "max", "range", "target")
 MODE_LABELS = {
-    "min": ("Mínimo (≥)", "Minimum (≥)"),
-    "max": ("Máximo (≤)", "Maximum (≤)"),
-    "range": ("Dentro da faixa", "In range"),
-    "target": ("Alvo ± tolerância", "Target ± tolerance"),
+    "min": "Minimum (≥)",
+    "max": "Maximum (≤)",
+    "range": "In range",
+    "target": "Target ± tolerance",
 }
 
 # Analysis modes for simultaneous acceptance.
@@ -285,44 +316,34 @@ def assess_fit_reliability(fit: FitResult) -> tuple[str, list[str]]:
     p_lof = _anova_p(fit, "  Falta de ajuste")
 
     if fit.df_resid < 0:
-        return UNRELIABLE, [T("GL residual negativo (modelo sobrespecificado).",
-                              "Negative residual df (overspecified model).")]
+        return UNRELIABLE, [("Negative residual df (overspecified model).")]
 
     if fit.exact_fit:
         # Deterministic surface on the training data — OK for mean-mode maps; not for PI.
-        return RELIABLE, [T("Ajuste exato nos dados de treino (intervalos indisponíveis).",
-                            "Exact fit on the training data (intervals unavailable).")]
+        return RELIABLE, [("Exact fit on the training data (intervals unavailable).")]
 
     if fit.df_resid == 0:
-        return UNRELIABLE, [T("Sem graus de liberdade residual para validar o modelo.",
-                              "No residual degrees of freedom to validate the model.")]
+        return UNRELIABLE, [("No residual degrees of freedom to validate the model.")]
 
     if np.isfinite(p_model) and p_model >= alpha:
-        reasons.append(T(f"Modelo não significativo (p = {p_model:.4f}).",
-                         f"Model not significant (p = {p_model:.4f})."))
+        reasons.append((f"Model not significant (p = {p_model:.4f})."))
     if np.isfinite(r2pred) and r2pred < 0:
-        reasons.append(T(f"R² predito negativo ({r2pred:.3f}): a média prevê melhor que o modelo.",
-                         f"Negative predicted R² ({r2pred:.3f}): the mean predicts better than the model."))
+        reasons.append((f"Negative predicted R² ({r2pred:.3f}): the mean predicts better than the model."))
     if np.isfinite(r2pred) and 0 <= r2pred < _R2PRED_MIN_USABLE:
-        reasons.append(T(f"R² predito muito baixo ({r2pred:.3f}) para uso no espaço de projeto.",
-                         f"Predicted R² too low ({r2pred:.3f}) for design-space use."))
+        reasons.append((f"Predicted R² too low ({r2pred:.3f}) for design-space use."))
     if (np.isfinite(r2adj) and np.isfinite(r2pred)
             and (r2adj - r2pred) > _R2_GAP_WARN and r2pred < 0.50):
-        reasons.append(T(f"R² predito ({r2pred:.3f}) bem abaixo do R² ajustado ({r2adj:.3f}).",
-                         f"Predicted R² ({r2pred:.3f}) well below adjusted R² ({r2adj:.3f})."))
+        reasons.append((f"Predicted R² ({r2pred:.3f}) well below adjusted R² ({r2adj:.3f})."))
     if reasons:
         return UNRELIABLE, reasons
 
     marginal: list[str] = []
     if np.isfinite(p_lof) and p_lof < alpha:
-        marginal.append(T(f"Falta de ajuste significativa (p = {p_lof:.4g}).",
-                          f"Significant lack of fit (p = {p_lof:.4g})."))
+        marginal.append((f"Significant lack of fit (p = {p_lof:.4g})."))
     if np.isfinite(bp) and bp < alpha:
-        marginal.append(T(f"Heterocedasticidade (Breusch–Pagan/Koenker p = {bp:.4f}).",
-                          f"Heteroscedasticity (Breusch–Pagan/Koenker p = {bp:.4f})."))
+        marginal.append((f"Heteroscedasticity (Breusch–Pagan/Koenker p = {bp:.4f})."))
     if np.isfinite(r2pred) and r2pred < _R2PRED_STRONG:
-        marginal.append(T(f"R² predito moderado ({r2pred:.3f}).",
-                          f"Moderate predicted R² ({r2pred:.3f})."))
+        marginal.append((f"Moderate predicted R² ({r2pred:.3f})."))
     if marginal:
         return MARGINAL, marginal
     return RELIABLE, []
@@ -347,19 +368,14 @@ def assess_prediction_interval_eligibility(
     if reliability is None:
         reliability, _ = assess_fit_reliability(fit)
     if reliability != RELIABLE:
-        reasons.append(T(
-            f"Confiabilidade do modelo = {reliability} (IP exige 'reliable').",
-            f"Model reliability = {reliability} (PI requires 'reliable')."))
+        reasons.append((f"Model reliability = {reliability} (PI requires 'reliable')."))
     if fit.exact_fit:
-        reasons.append(T("Ajuste exato: MSE residual nulo, IP indefinido.",
-                         "Exact fit: residual MSE is zero, PI undefined."))
+        reasons.append(("Exact fit: residual MSE is zero, PI undefined."))
     if fit.df_resid <= 0:
-        reasons.append(T("Sem graus de liberdade residual para estimar σ.",
-                         "No residual degrees of freedom to estimate σ."))
+        reasons.append(("No residual degrees of freedom to estimate σ."))
     mse = float(fit.mse) if fit.mse is not None else float("nan")
     if not (np.isfinite(mse) and mse > 0):
-        reasons.append(T("MSE residual não é finito e positivo.",
-                         "Residual MSE is not finite and positive."))
+        reasons.append(("Residual MSE is not finite and positive."))
     return (len(reasons) == 0), reasons
 
 
@@ -373,9 +389,9 @@ def classify_models(
         fit = fits.get(c.response)
         if fit is None:
             out[c.response] = ModelAvailability(
-                c.response, False, T("Modelo não disponível.", "Model not available."),
+                c.response, False, ("Model not available."),
                 reliability=UNRELIABLE,
-                reliability_reasons=[T("Modelo não disponível.", "Model not available.")])
+                reliability_reasons=[("Model not available.")])
             continue
         warns = list(fit.warnings or [])
         reliability, rel_reasons = assess_fit_reliability(fit)
@@ -384,11 +400,9 @@ def classify_models(
             if r not in warns:
                 warns.append(r)
         if fit.exact_fit:
-            warns.append(T("Ajuste exato: intervalos indisponíveis.",
-                           "Exact fit: intervals unavailable."))
+            warns.append(("Exact fit: intervals unavailable."))
         elif fit.df_resid <= 0:
-            warns.append(T("Sem graus de liberdade residual: intervalos indisponíveis.",
-                           "No residual degrees of freedom: intervals unavailable."))
+            warns.append(("No residual degrees of freedom: intervals unavailable."))
         for r in rel_reasons:
             if r not in warns:
                 warns.append(r)
@@ -396,13 +410,9 @@ def classify_models(
         available = reliability in (RELIABLE, MARGINAL)
         reason = ""
         if reliability == UNRELIABLE:
-            reason = T("Modelo não confiável para aceitação por predição: ",
-                       "Model not reliable for prediction-based acceptance: ") + "; ".join(rel_reasons)
+            reason = ("Model not reliable for prediction-based acceptance: ") + "; ".join(rel_reasons)
         elif reliability == MARGINAL:
-            reason = T(
-                "Modelo marginal: útil para exploração, insuficiente para robustez definitiva. ",
-                "Marginal model: useful for exploration, insufficient for definitive robustness. "
-            ) + "; ".join(rel_reasons)
+            reason = ("Marginal model: useful for exploration, insufficient for definitive robustness. ") + "; ".join(rel_reasons)
         out[c.response] = ModelAvailability(
             c.response, available, reason, intervals_ok=intervals_ok, warnings=warns,
             reliability=reliability, reliability_reasons=rel_reasons)
@@ -527,12 +537,10 @@ def clamp_coded_bounds(
         if f.is_categorical:
             continue
         if lower[i] < design_lo[i] - 1e-12:
-            notices.append(T(f"{f.name}: limite inferior ajustado à região experimental.",
-                             f"{f.name}: lower bound clipped to the experimental region."))
+            notices.append((f"{f.name}: lower bound clipped to the experimental region."))
             lower[i] = design_lo[i]
         if upper[i] > design_hi[i] + 1e-12:
-            notices.append(T(f"{f.name}: limite superior ajustado à região experimental.",
-                             f"{f.name}: upper bound clipped to the experimental region."))
+            notices.append((f"{f.name}: upper bound clipped to the experimental region."))
             upper[i] = design_hi[i]
         if upper[i] < lower[i]:
             lower[i], upper[i] = upper[i], lower[i]
@@ -752,9 +760,7 @@ def assess_design_support(
     in_hull, hull_note = _convex_hull_mask(train_u, query)
     notes.append(hull_note)
     if design_kind == "bbd":
-        notes.append(T(
-            "Box–Behnken: combinações de extremos simultâneos geralmente estão fora da região experimental.",
-            "Box–Behnken: simultaneous extreme combinations are generally outside the experimental region."))
+        notes.append(("Box–Behnken: simultaneous extreme combinations are generally outside the experimental region."))
     nn = nearest_distances(train_u, query)
     # Typical nearest-neighbour spacing among design points.
     if len(train_u) >= 2:
@@ -779,8 +785,7 @@ def assess_design_support(
     if fit is not None and fit.df_resid >= 0:
         lev = prediction_leverage(fit, query_Xc)
         max_h = float(np.nanmax(fit.leverage)) if len(fit.leverage) else float(np.nanmax(lev))
-        notes.append(T("Alavancagem de predição comparada à máxima do ajuste.",
-                       "Prediction leverage compared to the fit maximum."))
+        notes.append(("Prediction leverage compared to the fit maximum."))
     high_lev = lev > max(max_h * 1.05, 1e-12) if max_h > 0 else np.zeros(n, bool)
 
     flag = np.full(n, SUPPORT_OK, dtype=object)
@@ -880,27 +885,18 @@ def evaluate_design_space(
 
     for u in unavailable:
         if u.reliability == MARGINAL:
-            notes.append(T(
-                f"{u.response}: modelo MARGINAL — exploração permitida, robustez definitiva bloqueada. "
-                f"{u.reason}",
-                f"{u.response}: MARGINAL model — exploration allowed, definitive robustness blocked. "
+            notes.append((f"{u.response}: MARGINAL model — exploration allowed, definitive robustness blocked. "
                 f"{u.reason}"))
         elif require_pi and u.reliability == RELIABLE and not u.intervals_ok:
-            notes.append(T(f"{u.response}: excluída do modo conservador (IP não elegível).",
-                           f"{u.response}: excluded from conservative mode (PI not eligible)."))
+            notes.append((f"{u.response}: excluded from conservative mode (PI not eligible)."))
         else:
-            notes.append(T(f"{u.response}: {u.reason or 'modelo não confiável'}",
-                           f"{u.response}: {u.reason or 'unreliable model'}"))
+            notes.append((f"{u.response}: {u.reason or 'unreliable model'}"))
 
     if not evaluable:
         if len(mandatory) == 0:
-            notes.append(T("Nenhum critério ativo completo.",
-                           "No complete active criterion."))
+            notes.append(("No complete active criterion."))
         else:
-            notes.append(T(
-                "Espaço de projeto SEM classificação robusta definitiva: um ou mais critérios "
-                "obrigatórios usam modelo marginal ou não confiável.",
-                "Design space WITHOUT a definitive robust classification: one or more mandatory "
+            notes.append(("Design space WITHOUT a definitive robust classification: one or more mandatory "
                 "criteria use a marginal or unreliable model."))
 
     predictions: dict[str, np.ndarray] = {}
@@ -978,23 +974,13 @@ def evaluate_design_space(
         confidently = np.zeros(n, dtype=bool)
 
     if mode == CONSERVATIVE_MODE:
-        notes.append(T(
-            "Modo conservador: o intervalo de predição de 95% deve caber nos limites de aceitação "
-            "(somente modelos com IP elegível).",
-            "Conservative mode: the 95% prediction interval must lie within acceptance limits "
+        notes.append(("Conservative mode: the 95% prediction interval must lie within acceptance limits "
             "(PI-eligible models only)."))
     else:
-        notes.append(T(
-            "Modo da média prevista: a predição pontual deve satisfazer os critérios "
-            "(robustez definitiva exige modelos 'reliable').",
-            "Predicted-mean mode: the point prediction must satisfy the criteria "
+        notes.append(("Predicted-mean mode: the point prediction must satisfy the criteria "
             "(definitive robustness requires 'reliable' models)."))
-    notes.append(T(
-        "A fração de pontos aceitáveis descreve a grade avaliada — não é uma probabilidade de robustez.",
-        "The fraction of acceptable points describes the evaluated grid — not a robustness probability."))
-    notes.append(T(
-        "Predições usam a média entre blocos (efeito de bloco como nuisance no ajuste).",
-        "Predictions are block-averaged (block treated as a nuisance effect in the fit)."))
+    notes.append(("The fraction of acceptable points describes the evaluated grid — not a robustness probability."))
+    notes.append(("Predictions are block-averaged (block treated as a nuisance effect in the fit)."))
 
     return DesignSpaceResult(
         Xc=Xc, predictions=predictions, ci_lo=ci_lo, ci_hi=ci_hi, pi_lo=pi_lo, pi_hi=pi_hi,
@@ -1048,7 +1034,7 @@ def summary_at_point(
         if st == STATUS_NOT_EVALUABLE or c.response not in ds.predictions:
             rows.append({
                 "Resposta": c.response,
-                "Status": T("Não avaliável", "Not evaluable"),
+                "Status": ("Not evaluable"),
                 "Confiabilidade": info.reliability if info else UNRELIABLE,
                 "Previsto": np.nan, "Passa": False,
                 "Modo": c.mode, "Limite inferior": c.low, "Limite superior": c.high,
@@ -1063,8 +1049,8 @@ def summary_at_point(
             ok = bool(ds.pass_conservative[c.response][0])
         if not ok and limiting is None:
             limiting = c.response
-        status_label = (T("Aceitável", "Acceptable") if st == STATUS_ACCEPTABLE
-                        else T("Inaceitável", "Unacceptable"))
+        status_label = (("Acceptable") if st == STATUS_ACCEPTABLE
+                        else ("Unacceptable"))
         rows.append({
             "Resposta": c.response,
             "Status": status_label,
@@ -1162,8 +1148,7 @@ def ofat_acceptance_interval(
             factor_index, f.name, ref[factor_index], ref[factor_index],
             f.to_real(ref[factor_index]), f.to_real(ref[factor_index]),
             None, None,
-            T("Fator categórico: intervalo OFAT contínuo não se aplica.",
-              "Categorical factor: continuous OFAT interval does not apply."),
+            ("Categorical factor: continuous OFAT interval does not apply."),
         )
     ref_c = float(ref[factor_index])
     # Always include the nominal coded level so the OFAT window is anchored at the method.
@@ -1183,12 +1168,9 @@ def ofat_acceptance_interval(
         # Expand search to nearest acceptable index.
         if not np.any(ok):
             why = (
-                T("Nenhum ponto aceitável no segmento OFAT (gate definitivo: modelos reliable + suporte).",
-                  "No acceptable point on the OFAT segment (definitive gate: reliable models + support).")
+                ("No acceptable point on the OFAT segment (definitive gate: reliable models + support).")
                 if strict else
-                T("Nenhum ponto aceitável no segmento OFAT: no ótimo ou ao longo do fator, alguma "
-                  "resposta prevista sai do critério (ou só há modelos não confiáveis para os critérios).",
-                  "No acceptable point on the OFAT segment: at the nominal point or along the factor, "
+                ("No acceptable point on the OFAT segment: at the nominal point or along the factor, "
                   "a predicted response leaves the criterion (or only unreliable models exist).")
             )
             return BoundaryInterval(
@@ -1216,15 +1198,10 @@ def ofat_acceptance_interval(
     lim_lo = _limiting(left - 1) if left > 0 else None
     lim_hi = _limiting(right + 1) if right < n_grid - 1 else None
     note = (
-        T("Intervalo OFAT definitivo (modelos reliable + suporte experimental). Um fator por vez; "
-          "o produto dos intervalos não é uma região garantida.",
-          "Definitive OFAT interval (reliable models + experimental support). One factor at a time; "
+        ("Definitive OFAT interval (reliable models + experimental support). One factor at a time; "
           "the product of intervals is not a guaranteed region.")
         if strict else
-        T("Intervalo OFAT de robustez do método: demais fatores fixos no ponto nominal (ex.: ótimo). "
-          "Usa predições de modelos reliable/marginal; critérios com modelo unreliable são omitidos. "
-          "Um fator por vez — o produto dos intervalos não é região multivariada garantida.",
-          "Method-robustness OFAT interval: other factors fixed at the nominal point (e.g. optimum). "
+        ("Method-robustness OFAT interval: other factors fixed at the nominal point (e.g. optimum). "
           "Uses predictions from reliable/marginal models; criteria with unreliable models are omitted. "
           "One factor at a time — the product of intervals is not a guaranteed multivariate region.")
     )
@@ -1295,7 +1272,7 @@ def confirmation_predictions(
     rows = []
     active = active_complete_criteria(criteria)
     for i in range(len(Xc)):
-        base = {f"Fator: {c}": real.iloc[i][c] for c in real.columns}
+        base = {f"Factor: {c}": real.iloc[i][c] for c in real.columns}
         base["Corrida"] = i + 1
         for c in active:
             fit = fits.get(c.response)
@@ -1303,7 +1280,7 @@ def confirmation_predictions(
                 rows.append({**base, "Resposta": c.response,
                              "Previsto": np.nan, "Passa previsto": False,
                              "Critério": c.mode,
-                             "Status modelo": T("Indisponível", "Unavailable"),
+                             "Status modelo": ("Unavailable"),
                              "Confiabilidade": UNRELIABLE})
                 continue
             rel, _ = assess_fit_reliability(fit)
@@ -1314,19 +1291,19 @@ def confirmation_predictions(
             pi_b = tab.get(f"IP {level:.0%} sup", np.nan)
             if rel == UNRELIABLE:
                 ok = False
-                status = T("Não confiável", "Unreliable")
+                status = ("Unreliable")
             elif mode == CONSERVATIVE_MODE:
                 # Same gate as definitive design-space evaluation: PI eligibility, not
                 # merely a finite numerical interval.
                 if intervals_ok and np.isfinite(pi_a) and np.isfinite(pi_b):
                     ok = bool(evaluate_interval(np.array([pi_a]), np.array([pi_b]), c)[0])
-                    status = T("OK", "OK")
+                    status = ("OK")
                 else:
                     ok = False
-                    status = T("Exploratório", "Exploratory")
+                    status = ("Exploratory")
             else:
                 ok = evaluate_value(y, c)
-                status = T("OK", "OK") if rel in (RELIABLE, MARGINAL) else T("Não confiável", "Unreliable")
+                status = ("OK") if rel in (RELIABLE, MARGINAL) else ("Unreliable")
             rows.append({
                 **base,
                 "Resposta": c.response,

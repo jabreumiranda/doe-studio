@@ -1,6 +1,6 @@
 # Contributing
 
-DoE Studio is private. Changes should keep the conventional Design of Experiments workflow working, and should keep Robustness Analysis optional.
+Changes should keep the conventional Design of Experiments workflow working, and should keep Robustness Analysis optional. The interface is English.
 
 ## Tests
 

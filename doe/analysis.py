@@ -9,7 +9,7 @@ import pandas as pd
 from scipy import stats
 
 from .designs import NUMERIC, Factor, frame_to_coded, is_mixture, mixture_idx, mixture_total
-from .i18n import T, tr
+from .i18n import tr
 from .model import (
     MIXTURE_ORDERS,
     MODEL_ORDERS,
@@ -389,17 +389,13 @@ def fit_model(
     warns: list[str] = []
     n_nan, n_inf, n_badx = int(np.isnan(y).sum()), int(np.isinf(y).sum()), int((np.isfinite(y) & ~x_ok).sum())
     if not mask.any():
-        raise ValueError(T("Nenhuma corrida tem resposta e fatores numéricos válidos.",
-                           "No run has a valid numeric response and factor settings."))
+        raise ValueError(("No run has a valid numeric response and factor settings."))
     if n_nan:
-        warns.append(T(f"{n_nan} corrida(s) sem resposta foram excluídas da análise.",
-                       f"{n_nan} run(s) without a response were excluded from the analysis."))
+        warns.append((f"{n_nan} run(s) without a response were excluded from the analysis."))
     if n_inf:
-        warns.append(T(f"{n_inf} corrida(s) com resposta infinita (±inf) foram excluídas: verifique os dados.",
-                       f"{n_inf} run(s) with an infinite response (±inf) were excluded: check the data."))
+        warns.append((f"{n_inf} run(s) with an infinite response (±inf) were excluded: check the data."))
     if n_badx:
-        warns.append(T(f"{n_badx} corrida(s) com níveis de fator ausentes ou não finitos foram excluídas.",
-                       f"{n_badx} run(s) with missing or non-finite factor settings were excluded."))
+        warns.append((f"{n_badx} run(s) with missing or non-finite factor settings were excluded."))
     Xc, y = Xc[mask], y[mask]
     run_order = np.arange(1, len(y) + 1) if run_order is None else np.asarray(run_order)[mask]
     blocks = None if blocks is None else np.asarray(blocks, object)[mask]
@@ -410,8 +406,7 @@ def fit_model(
     with np.errstate(all="ignore"):
         y_t = fwd(y)
     if not np.all(np.isfinite(y_t)):
-        raise ValueError(T(f"A transformação {transform} não é válida para os dados (valores <= 0?).",
-                           f"The {tr(transform)} transform is not valid for these data (values <= 0?)."))
+        raise ValueError((f"The {tr(transform)} transform is not valid for these data (values <= 0?)."))
 
     B, block_labels = block_matrix(blocks)
     if B.size == 0:
@@ -419,12 +414,10 @@ def fit_model(
 
     kept, aliased = split_estimable(Xc, terms, factors, intercept, B)
     if aliased:
-        warns.append(T("Termos não estimáveis com estes dados (removidos): ",
-                       "Terms that cannot be estimated from these data (removed): ")
+        warns.append(("Terms that cannot be estimated from these data (removed): ")
                      + ", ".join(term_label(t) for t in aliased))
     if not kept:
-        raise ValueError(T("Nenhum termo do modelo é estimável com estes dados.",
-                           "No model term can be estimated from these data."))
+        raise ValueError(("No model term can be estimated from these data."))
 
     Xp, groups, columns = model_matrix(Xc, kept, factors, intercept)
     X = np.column_stack([Xp, B])
@@ -443,14 +436,10 @@ def fit_model(
     exact_fit = bool(df_res > 0 and rms <= max(1e-10 * float(np.std(y_t)), 64 * np.finfo(float).eps
                                                 * float(np.max(np.abs(y_t)))))
     if df_res > 0 and float(np.ptp(y_t)) == 0:
-        warns.append(T("Resposta constante (todas as corridas iguais): não há variação a explicar; R², testes F/t, "
-                       "valores-p e intervalos são indefinidos.",
-                       "Constant response (every run equal): there is no variation to explain; R², F/t tests, "
+        warns.append(("Constant response (every run equal): there is no variation to explain; R², F/t tests, "
                        "p-values and intervals are undefined."))
     elif exact_fit:
-        warns.append(T("Ajuste exato: os resíduos são nulos (nível de arredondamento), então o desvio-padrão "
-                       "estimado é 0 e testes F/t, valores-p e intervalos são indefinidos.",
-                       "Exact fit: the residuals are zero (round-off level), so the estimated standard deviation is "
+        warns.append(("Exact fit: the residuals are zero (round-off level), so the estimated standard deviation is "
                        "0 and F/t tests, p-values and intervals are undefined."))
 
     X0 = np.column_stack([np.ones(n), B])
@@ -515,13 +504,10 @@ def fit_model(
             t_col[1:n_pred], p_col[1:n_pred], se_col[1:n_pred] = t_l, p_l, pse / 2
             ref = stats.t.ppf(1 - alpha / 2, d)
             p_method = "Lenth"
-            warns.append(T("Modelo saturado (sem graus de liberdade para o erro). Significância estimada pelo "
-                           "método de Lenth. Considere adicionar pontos centrais ou réplicas.",
-                           "Saturated model (no degrees of freedom for error). Significance estimated with "
+            warns.append(("Saturated model (no degrees of freedom for error). Significance estimated with "
                            "Lenth's method. Consider adding center points or replicates."))
     elif df_res == 0:
-        warns.append(T("Modelo saturado: sem graus de liberdade para o erro, não há testes de significância.",
-                       "Saturated model: no degrees of freedom for error, so there are no significance tests."))
+        warns.append(("Saturated model: no degrees of freedom for error, so there are no significance tests."))
 
     pareto_vals = []
     for i in pareto_idx:
@@ -631,32 +617,24 @@ def fit_model(
         "Breusch-Pagan (p)": breusch_pagan(resid, X)[1] if inference else np.nan,
     }
     if np.isfinite(st["Breusch-Pagan (p)"]) and st["Breusch-Pagan (p)"] < alpha:
-        warns.append(T(f"Variância dos resíduos não constante (Breusch-Pagan/Koenker, p = {st['Breusch-Pagan (p)']:.4f}"
-                       "): erros-padrão, testes e intervalos podem estar incorretos. Considere uma transformação "
-                       "(veja Box-Cox).",
-                       f"Non-constant residual variance (Breusch-Pagan/Koenker, p = {st['Breusch-Pagan (p)']:.4f}): "
+        warns.append((f"Non-constant residual variance (Breusch-Pagan/Koenker, p = {st['Breusch-Pagan (p)']:.4f}): "
                        "standard errors, tests and intervals may be wrong. Consider a transform (see Box-Cox)."))
 
     if df_res > 0 and np.isfinite(p_m) and p_m >= alpha:
-        warns.append(T(f"O modelo NÃO é significativo (p = {p_m:.4f}).", f"The model is NOT significant (p = {p_m:.4f})."))
+        warns.append((f"The model is NOT significant (p = {p_m:.4f})."))
     lof = anova[anova["Fonte"] == "  Falta de ajuste"]
     if len(lof) and lof["p-valor"].iloc[0] < alpha:
         p_lof = lof["p-valor"].iloc[0]
-        warns.append(T(f"Falta de ajuste significativa (p = {p_lof:.4f}): o modelo pode não descrever bem a "
-                       "curvatura. Tente um modelo de ordem maior ou uma transformação.",
-                       f"Significant lack of fit (p = {p_lof:.4f}): the model may not describe the curvature "
+        warns.append((f"Significant lack of fit (p = {p_lof:.4f}): the model may not describe the curvature "
                        "well. Try a higher-order model or a transform."))
     if np.isfinite(r2pred) and np.isfinite(r2adj) and r2adj - r2pred > 0.2:
-        warns.append(T("R² predito está mais de 0,2 abaixo do R² ajustado: possível excesso de termos ou outliers.",
-                       "Predicted R² is more than 0.2 below adjusted R²: possibly too many terms or outliers."))
+        warns.append(("Predicted R² is more than 0.2 below adjusted R²: possibly too many terms or outliers."))
     if np.isfinite(r2pred) and r2pred < 0:
-        warns.append(T("R² predito negativo: a média geral prevê melhor que o modelo.",
-                       "Negative predicted R²: the overall mean predicts better than the model."))
+        warns.append(("Negative predicted R²: the overall mean predicts better than the model."))
     if np.isfinite(adeq) and adeq < 4:
-        warns.append(T(f"Precisão adequada = {adeq:.2f} (< 4): sinal fraco em relação ao ruído.",
-                       f"Adequate precision = {adeq:.2f} (< 4): weak signal compared with the noise."))
+        warns.append((f"Adequate precision = {adeq:.2f} (< 4): weak signal compared with the noise."))
     if np.any(vif[np.isfinite(vif)] > 10):
-        warns.append(T("Há termos com VIF > 10 (multicolinearidade).", "Some terms have VIF > 10 (multicollinearity)."))
+        warns.append(("Some terms have VIF > 10 (multicollinearity)."))
 
     return FitResult(
         response=response, factors=factors, terms=kept, aliased=aliased, transform=transform, alpha=alpha,
@@ -739,9 +717,9 @@ def box_cox(fit: FitResult, lambdas: np.ndarray | None = None) -> dict | None:
 
 
 def report_tables(fit: FitResult) -> dict[str, pd.DataFrame]:
-    eqs = [(T("Codificada", "Coded") + (T(" (pseudo-componentes)", " (pseudo-components)") if fit.mixture
-                                        else T(" (-1 a +1)", " (-1 to +1)")), fit.equation_coded())]
-    eqs += [(T("Unidades reais", "Actual units") + (f" - {title}" if title else ""), eq)
+    eqs = [(("Coded") + ((" (pseudo-components)") if fit.mixture
+                                        else (" (-1 to +1)")), fit.equation_coded())]
+    eqs += [(("Actual units") + (f" - {title}" if title else ""), eq)
             for title, eq in fit.actual_equations()]
     st = pd.DataFrame({"Estatística": list(fit.stats), "Valor": list(fit.stats.values())})
     return {
