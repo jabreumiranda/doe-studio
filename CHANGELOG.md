@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The application, launchers, and distributed documentation are English only. Portuguese is no longer a selectable interface language. The version number is unchanged.
+- Launcher and association scripts use English filenames: `Start_DoE`, `Open_Doestudio`, `Associate_Doestudio`, `Unregister_Doestudio`, and `Build_Package.bat`. `tools/build_package.py` replaces `tools/gerar_pacote.py`.
 
 ## 1.0.0 — 2026-12-13
 

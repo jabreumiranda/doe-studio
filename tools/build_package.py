@@ -1,6 +1,6 @@
 """Builds dist/DoE_Studio_<date>.zip with everything another person needs (no virtual environments).
 
-Run with:  python tools/gerar_pacote.py      (or double-click Gerar_Pacote.bat on Windows)
+Run with:  python tools/build_package.py      (or double-click Build_Package.bat on Windows)
 """
 from __future__ import annotations
 
@@ -11,10 +11,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TOP = "DoE Studio"
-INCLUDE = ["app.py", "requirements.txt", "constraints.txt", "requirements-dev.txt", "Iniciar_DoE.bat",
-           "Iniciar_DoE.command", "Abrir_Doestudio.bat", "Abrir_Doestudio.ps1", "Abrir_Doestudio.command",
-           "Associar_Extensao_Doestudio.bat", "Associar_Extensao_Doestudio.command",
-           "Desassociar_Extensao_Doestudio.bat", "README Windows.md", "README MacOS.md",
+INCLUDE = ["app.py", "requirements.txt", "constraints.txt", "requirements-dev.txt", "Start_DoE.bat",
+           "Start_DoE.command", "Open_Doestudio.bat", "Open_Doestudio.ps1", "Open_Doestudio.command",
+           "Associate_Doestudio.bat", "Associate_Doestudio.command",
+           "Unregister_Doestudio.bat", "README Windows.md", "README MacOS.md",
            "README.md", "LICENSE", "CITATION.cff", "examples", "doe", "tests",
            "tools/check_env.py", "tools/associate_doestudio.py", "docs", ".streamlit"]
 SKIP_DIRS = {"__pycache__", ".pytest_cache", ".venv", ".venv-mac", "DoE Studio Project.app"}
@@ -22,8 +22,8 @@ SKIP_NAMES = {"pyvenv.cfg", "AUDIT_AND_PLAN.md"}
 SKIP_SUFFIXES = {".pyc", ".pyo"}
 # Local scratch from preference tests. Not part of the distributed suite.
 SKIP_TREES = ("tests/_tmp_prefs",)
-EXECUTABLE = {"Iniciar_DoE.command", "Abrir_Doestudio.command", "Associar_Extensao_Doestudio.command"}
-LF_ONLY = {"Iniciar_DoE.command", "Abrir_Doestudio.command", "Associar_Extensao_Doestudio.command",
+EXECUTABLE = {"Start_DoE.command", "Open_Doestudio.command", "Associate_Doestudio.command"}
+LF_ONLY = {"Start_DoE.command", "Open_Doestudio.command", "Associate_Doestudio.command",
            "check_env.py"}
 
 

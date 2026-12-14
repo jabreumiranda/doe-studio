@@ -44,13 +44,13 @@ Python 3.12 or newer is required. Python 3.11 cannot install the pinned NumPy, p
 
 ## Windows and macOS
 
-**Windows.** Double-click `Iniciar_DoE.bat`. The first run creates `.venv` and installs the pinned packages. Details: `README Windows.md`.
+**Windows.** Double-click `Start_DoE.bat`. The first run creates `.venv` and installs the pinned packages. Details: `README Windows.md`.
 
 **macOS.** In Terminal, from this folder:
 
 ```bash
-chmod +x Iniciar_DoE.command
-./Iniciar_DoE.command
+chmod +x Start_DoE.command
+./Start_DoE.command
 ```
 
 Details: `README MacOS.md`.

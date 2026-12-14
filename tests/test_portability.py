@@ -26,7 +26,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 WIN = os.name == "nt"
-HAS_PACKAGER = (ROOT / "tools" / "gerar_pacote.py").exists()
+HAS_PACKAGER = (ROOT / "tools" / "build_package.py").exists()
 SKIPPED: list[str] = []  # parts of a test that could not run here; the rest of the test did run
 _CLEAN: dict[str, Path] = {}
 
@@ -37,7 +37,7 @@ class NotApplicable(Exception):
 
 def _require_packager():
     if not HAS_PACKAGER:
-        raise NotApplicable("tools/gerar_pacote.py is intentionally left out of the distributed zip; "
+        raise NotApplicable("tools/build_package.py is intentionally left out of the distributed zip; "
                             "run this test in the development folder")
 
 
@@ -55,7 +55,7 @@ def _clean_env() -> dict[str, str]:
 def _workdir() -> Path:
     d = Path(tempfile.mkdtemp(prefix="doe ")) / "DoE teste ç"  # spaces and a non-ASCII character
     d.mkdir()
-    for f in ("Iniciar_DoE.bat", "Iniciar_DoE.command", "requirements.txt", "constraints.txt"):
+    for f in ("Start_DoE.bat", "Start_DoE.command", "requirements.txt", "constraints.txt"):
         shutil.copy2(ROOT / f, d / f)
     (d / "tools").mkdir()
     shutil.copy2(ROOT / "tools" / "check_env.py", d / "tools" / "check_env.py")
@@ -67,7 +67,7 @@ def _launcher_state(d: Path, venv_dir: str | Path | None = None) -> str:
     env.pop("DOE_VENV", None)
     if venv_dir is not None:
         env["DOE_VENV"] = str(venv_dir)
-    r = subprocess.run(["cmd", "/c", str(d / "Iniciar_DoE.bat")], cwd=d, env=env, capture_output=True, text=True,
+    r = subprocess.run(["cmd", "/c", str(d / "Start_DoE.bat")], cwd=d, env=env, capture_output=True, text=True,
                        timeout=300)
     lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
     assert lines, (r.stdout, r.stderr)
@@ -190,8 +190,8 @@ def test_requirements_are_pinned_and_consistent_with_constraints():
 
 
 def test_launchers_use_relative_paths_and_valid_line_endings():
-    bat = (ROOT / "Iniciar_DoE.bat").read_bytes()
-    sh = (ROOT / "Iniciar_DoE.command").read_bytes()
+    bat = (ROOT / "Start_DoE.bat").read_bytes()
+    sh = (ROOT / "Start_DoE.command").read_bytes()
     assert b"\r\n" in bat and bat.count(b"\n") == bat.count(b"\r\n")  # cmd needs CRLF for reliable labels
     assert b"\r" not in sh and sh.startswith(b"#!/bin/bash\n")
     text = (bat + sh).decode("utf-8")
@@ -200,28 +200,29 @@ def test_launchers_use_relative_paths_and_valid_line_endings():
     for needle in ("check_env.py", "constraints.txt"):
         assert text.count(needle) >= 2
     if shutil.which("bash") and not WIN:
-        assert subprocess.run(["bash", "-n", str(ROOT / "Iniciar_DoE.command")]).returncode == 0
+        assert subprocess.run(["bash", "-n", str(ROOT / "Start_DoE.command")]).returncode == 0
     else:
-        SKIPPED.append("bash -n syntax check of Iniciar_DoE.command (bash not available)")
+        SKIPPED.append("bash -n syntax check of Start_DoE.command (bash not available)")
 
 
 def test_doestudio_openers_and_association_scripts_exist():
-    for name in ("Abrir_Doestudio.bat", "Abrir_Doestudio.ps1", "Associar_Extensao_Doestudio.bat",
-                 "Desassociar_Extensao_Doestudio.bat", "Abrir_Doestudio.command",
-                 "Associar_Extensao_Doestudio.command"):
+    for name in ("Open_Doestudio.bat", "Open_Doestudio.ps1", "Associate_Doestudio.bat",
+                 "Unregister_Doestudio.bat", "Open_Doestudio.command",
+                 "Associate_Doestudio.command"):
         assert (ROOT / name).is_file(), name
-    abrir = (ROOT / "Abrir_Doestudio.bat").read_text(encoding="utf-8")
-    assert "Abrir_Doestudio.ps1" in abrir and "%~f1" in abrir
-    ps1 = (ROOT / "Abrir_Doestudio.ps1").read_text(encoding="utf-8")
-    assert "Iniciar_DoE.bat" in ps1 and "doe_studio_open.log" in ps1
-    assoc = (ROOT / "Associar_Extensao_Doestudio.bat").read_text(encoding="utf-8")
+    abrir = (ROOT / "Open_Doestudio.bat").read_text(encoding="utf-8")
+    assert "Open_Doestudio.ps1" in abrir and "%~f1" in abrir
+    ps1 = (ROOT / "Open_Doestudio.ps1").read_text(encoding="utf-8")
+    assert "Start_DoE.bat" in ps1 and "doe_studio_open.log" in ps1
+    assoc = (ROOT / "Associate_Doestudio.bat").read_text(encoding="utf-8")
     assert "associate_doestudio.py" in assoc
     helper = (ROOT / "tools" / "associate_doestudio.py").read_text(encoding="utf-8")
-    assert "FileExts" in helper and "Abrir_Doestudio.ps1" in helper
+    assert "FileExts" in helper and "Open_Doestudio.ps1" in helper
+    assert "Abrir_Doestudio.ps1" in helper  # unregister still removes the previous association
     assert "winreg" in helper
-    iniciar = (ROOT / "Iniciar_DoE.bat").read_text(encoding="utf-8")
+    iniciar = (ROOT / "Start_DoE.bat").read_text(encoding="utf-8")
     assert 'if "%~1"=="" pause' in iniciar  # no pause when opening a project file
-    mac = (ROOT / "Abrir_Doestudio.command").read_bytes()
+    mac = (ROOT / "Open_Doestudio.command").read_bytes()
     assert b"\r" not in mac and mac.startswith(b"#!/bin/bash\n")
 
 
@@ -244,7 +245,7 @@ def test_no_absolute_paths_in_sources():
 
 def test_package_has_no_venv_and_no_absolute_paths():
     _require_packager()
-    from tools import gerar_pacote
+    from tools import build_package
     out = Path(tempfile.mkdtemp())
     scratch = ROOT / "tests" / "_tmp_prefs" / "DoEStudio" / "prefs.json"
     created = not scratch.exists()
@@ -252,7 +253,7 @@ def test_package_has_no_venv_and_no_absolute_paths():
         scratch.parent.mkdir(parents=True, exist_ok=True)
         scratch.write_text("{}\n", encoding="utf-8")
     try:
-        z = zipfile.ZipFile(gerar_pacote.main(out))
+        z = zipfile.ZipFile(build_package.main(out))
     finally:
         if created:
             scratch.unlink(missing_ok=True)
@@ -265,7 +266,7 @@ def test_package_has_no_venv_and_no_absolute_paths():
     assert all(n.startswith("DoE Studio/") for n in names)
     assert not any(".venv" in n or "pyvenv.cfg" in n or "site-packages" in n or n.endswith(".pyc") for n in names)
     for need in ("app.py", "requirements.txt", "constraints.txt", "requirements-dev.txt", "tools/check_env.py",
-                 "Iniciar_DoE.bat", "Iniciar_DoE.command", "tests/test_audit.py", "tests/test_core.py",
+                 "Start_DoE.bat", "Start_DoE.command", "tests/test_audit.py", "tests/test_core.py",
                  "README.md", "LICENSE", "CITATION.cff", "README Windows.md", "README MacOS.md",
                  "examples/README.md", "examples/synthetic_factorial.csv"):
         assert f"DoE Studio/{need}" in names, need
@@ -276,9 +277,17 @@ def test_package_has_no_venv_and_no_absolute_paths():
         assert "## Português" not in text, doc
     assert not any(n.removeprefix("DoE Studio/") == "tests/_tmp_prefs"
                    or n.removeprefix("DoE Studio/").startswith("tests/_tmp_prefs/") for n in names)
-    for dev_only in ("tools/gerar_pacote.py", "Gerar_Pacote.bat"):
+    for opener in ("Open_Doestudio.bat", "Open_Doestudio.ps1", "Open_Doestudio.command",
+                   "Associate_Doestudio.bat", "Associate_Doestudio.command", "Unregister_Doestudio.bat"):
+        assert f"DoE Studio/{opener}" in names, opener
+    for old in ("Iniciar_DoE.bat", "Iniciar_DoE.command", "Abrir_Doestudio.bat", "Abrir_Doestudio.ps1",
+                "Abrir_Doestudio.command", "Associar_Extensao_Doestudio.bat",
+                "Associar_Extensao_Doestudio.command", "Desassociar_Extensao_Doestudio.bat",
+                "Gerar_Pacote.bat", "tools/gerar_pacote.py"):
+        assert f"DoE Studio/{old}" not in names, old
+    for dev_only in ("tools/build_package.py", "Build_Package.bat"):
         assert f"DoE Studio/{dev_only}" not in names, dev_only
-    info = z.getinfo("DoE Studio/Iniciar_DoE.command")
+    info = z.getinfo("DoE Studio/Start_DoE.command")
     assert (info.external_attr >> 16) & 0o111 and b"\r" not in z.read(info)
     for n in names:
         if n.endswith((".py", ".bat", ".command", ".md", ".txt")) and not n.endswith("test_portability.py"):
@@ -301,7 +310,7 @@ def _clean_dir() -> Path:
 
 def _dry_run(d: Path) -> subprocess.CompletedProcess:
     env = {**_clean_env(), "DOE_DRY_RUN": "1"}
-    return subprocess.run(["cmd", "/c", str(d / "Iniciar_DoE.bat")], cwd=d, env=env, capture_output=True,
+    return subprocess.run(["cmd", "/c", str(d / "Start_DoE.bat")], cwd=d, env=env, capture_output=True,
                           text=True, timeout=1800, stdin=subprocess.DEVNULL)
 
 
@@ -313,9 +322,9 @@ def test_clean_install_from_package():
     """Unzip the package, let the launcher create the environment, check it is ready."""
     _require_slow_windows()
     _require_packager()
-    from tools import gerar_pacote
+    from tools import build_package
     tmp = Path(tempfile.mkdtemp(prefix="doe clean "))
-    with zipfile.ZipFile(gerar_pacote.main(tmp)) as z:
+    with zipfile.ZipFile(build_package.main(tmp)) as z:
         z.extractall(tmp)
     d = tmp / "DoE Studio"
     assert _launcher_state(d) == "ENV_MISSING"
@@ -337,7 +346,7 @@ def test_launcher_repairs_environment_with_missing_package():
     assert _launcher_state(d) == "ENV_INCOMPLETE"
     r = _dry_run(d)
     assert r.stdout.strip().splitlines()[-1] == "READY", r.stdout[-2000:] + r.stderr[-2000:]
-    assert "Preparando o ambiente" not in r.stdout  # repaired in place, not rebuilt
+    assert "Setting up the DoE Studio environment" not in r.stdout  # repaired in place, not rebuilt
     assert _launcher_state(d) == "ENV_OK"
 
 
@@ -348,7 +357,7 @@ def test_launcher_rebuilds_environment_with_corrupted_package():
     assert _launcher_state(d) == "ENV_INCOMPLETE"  # same version on record, but it no longer imports
     r = _dry_run(d)
     assert r.stdout.strip().splitlines()[-1] == "READY", r.stdout[-2000:] + r.stderr[-2000:]
-    assert "Preparando o ambiente" in r.stdout  # pip alone cannot fix it, so the launcher rebuilds .venv
+    assert "Setting up the DoE Studio environment" in r.stdout  # pip alone cannot fix it, so the launcher rebuilds .venv
     assert "corrompido" not in init.read_text(encoding="utf-8")
     assert _launcher_state(d) == "ENV_OK"
 
@@ -366,7 +375,7 @@ def test_launcher_opens_the_app():
     env = {**_clean_env(), "STREAMLIT_SERVER_HEADLESS": "true", "STREAMLIT_SERVER_PORT": str(port)}
     log = d / "launcher.log"
     with open(log, "w", encoding="utf-8", errors="replace") as out:
-        p = subprocess.Popen(["cmd", "/c", str(d / "Iniciar_DoE.bat")], cwd=d, env=env, stdin=subprocess.DEVNULL,
+        p = subprocess.Popen(["cmd", "/c", str(d / "Start_DoE.bat")], cwd=d, env=env, stdin=subprocess.DEVNULL,
                              stdout=out, stderr=subprocess.STDOUT)
     try:
         health, deadline = None, time.time() + 300

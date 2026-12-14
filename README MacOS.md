@@ -21,15 +21,15 @@ To check, open **Terminal** (Spotlight `⌘ + Space` → type "Terminal") and ty
 
 ### 2. Opening the program
 
-**First time only, and only if needed**, allow the launcher to run. If you received the zip built by `Gerar_Pacote`, the launcher is usually already allowed and you can skip to the next block. Do this step if double-clicking gives an "access privileges" error:
+**First time only, and only if needed**, allow the launcher to run. If you received the zip built by `Build_Package`, the launcher is usually already allowed and you can skip to the next block. Do this step if double-clicking gives an "access privileges" error:
 
 1. Open **Terminal**.
-2. Type `chmod +x ` (with a trailing space), **drag the `Iniciar_DoE.command` file** from the program folder into the Terminal window and press **Enter**. This gives the file permission to run, which can be lost when the folder is copied from Windows or a USB drive, or re-zipped by another program.
+2. Type `chmod +x ` (with a trailing space), **drag the `Start_DoE.command` file** from the program folder into the Terminal window and press **Enter**. This gives the file permission to run, which can be lost when the folder is copied from Windows or a USB drive, or re-zipped by another program.
 
 From then on, to open the program:
 
 1. In Finder, open the program folder (`DoE Studio`).
-2. **Double-click `Iniciar_DoE.command`**.
+2. **Double-click `Start_DoE.command`**.
    - If macOS says the file is from an **"unidentified developer"**, **right-click it → Open → Open**. This is only needed once. On newer macOS versions, go to **System Settings → Privacy & Security** and click **"Open Anyway"**.
 3. A Terminal window opens:
    - **The first time**, it installs everything by itself (you will see "Setting up the DoE Studio environment..."). This takes a few minutes.
@@ -139,8 +139,8 @@ The first two lines are only needed the first time.
 
 - **Native project (`.doestudio`)**: in the sidebar, use **New / Open / Save / Save as…**. Stores the full state (design, data — including empty responses —, models and optimization). After editing the table, **Save** again and replace the old file. **ℹ️ About** tab; details in `docs/SCIENTIFIC_AUDIT.md`.
 - **Excel**: **"Save data (Excel)"** (lab spreadsheet; **Downloads**). Without a saved `.doestudio` or Excel, browser-only memory is lost.
-- To resume with Excel: tab **2. Data** → import. With `.doestudio`: **Open project**, `./Iniciar_DoE.command /path/file.doestudio`, or double-click (below).
-- **Double-click `.doestudio` (macOS):** run `./Associar_Extensao_Doestudio.command` once (creates `DoE Studio Project.app`). In Finder: right-click → **Get Info** → **Open with** → **DoE Studio Project** → **Change All…**. Alternative: `./Abrir_Doestudio.command file.doestudio`.
+- To resume with Excel: tab **2. Data** → import. With `.doestudio`: **Open project**, `./Start_DoE.command /path/file.doestudio`, or double-click (below).
+- **Double-click `.doestudio` (macOS):** run `./Associate_Doestudio.command` once (creates `DoE Studio Project.app`). In Finder: right-click → **Get Info** → **Open with** → **DoE Studio Project** → **Change All…**. Alternative: `./Open_Doestudio.command file.doestudio`.
 
 ### 6. Customizing charts
 
@@ -170,9 +170,9 @@ The first two lines are only needed the first time.
 | The browser did not open | Type **http://localhost:8501** in the browser (or the `Local URL` shown in Terminal) |
 | A different port shows up (8502, 8503...) | Another copy of the program is already running. Use the address shown, or close the other Terminal window |
 | I copied the folder to another Mac and it won't start | The launcher checks that the `.venv-mac` environment really works (including broken links) and rebuilds it by itself when it came from another Mac, is incomplete or corrupted. If it still fails, delete the **`.venv-mac`** folder (it is hidden: in Finder, `⌘ + Shift + .` shows hidden files) and open the launcher again |
-| I want to know the environment state without opening the program | In Terminal, in the program folder: `DOE_CHECK_ONLY=1 ./Iniciar_DoE.command`. It answers `ENV_OK`, `ENV_MISSING`, `ENV_INCOMPLETE` or `ENV_BROKEN` |
+| I want to know the environment state without opening the program | In Terminal, in the program folder: `DOE_CHECK_ONLY=1 ./Start_DoE.command`. It answers `ENV_OK`, `ENV_MISSING`, `ENV_INCOMPLETE` or `ENV_BROKEN` |
 | Installation failed on the first run | Check the internet connection (and company proxy) and open the launcher again. The incomplete installation is deleted automatically |
-| The launcher fails with an odd error such as `bad interpreter` or `$'\r': command not found` | The file was edited on Windows and got Windows line endings. In Terminal, in the program folder, run `sed -i '' $'s/\r$//' Iniciar_DoE.command` |
+| The launcher fails with an odd error such as `bad interpreter` or `$'\r': command not found` | The file was edited on Windows and got Windows line endings. In Terminal, in the program folder, run `sed -i '' $'s/\r$//' Start_DoE.command` |
 | A result doesn't make sense | Read the result's "ℹ️ What does this mean?" and the **📖 Guide** tab. Also check the **Residuals** plots |
 
 ### 8. For advanced users
@@ -181,13 +181,13 @@ The first two lines are only needed the first time.
 
 ```text
 app.py                         User interface (Streamlit)
-Iniciar_DoE.command / .bat     Start the program (macOS / Windows)
-Abrir_Doestudio.command        Open a .doestudio file
-Associar_Extensao_Doestudio.command  Register double-click (creates DoE Studio Project.app)
-Abrir_Doestudio.bat / .ps1     Windows equivalents
-Associar_Extensao_Doestudio.bat / Desassociar_…  Windows association
+Start_DoE.command / .bat     Start the program (macOS / Windows)
+Open_Doestudio.command        Open a .doestudio file
+Associate_Doestudio.command  Register double-click (creates DoE Studio Project.app)
+Open_Doestudio.bat / .ps1     Windows equivalents
+Associate_Doestudio.bat / Unregister_Doestudio.bat  Windows association
 requirements.txt / constraints.txt / requirements-dev.txt
-Gerar_Pacote.bat / tools/gerar_pacote.py   Zip under dist/ (section 9)
+Build_Package.bat / tools/build_package.py   Zip under dist/ (section 9)
 tools/check_env.py / associate_doestudio.py
 docs/SCIENTIFIC_AUDIT.md       Internal scientific audit
 dist/                          Built packages
@@ -204,7 +204,7 @@ tests/                         Automated tests (includes test_about, test_projec
 - `test_integration.py` runs the whole flow (design → Excel → re-import with a missing response → fit → statsmodels → optimization → export → reopen) for factorial, response-surface and mixture experiments.
 - `test_about.py` checks the **About** tab (inventory matches code, DOIs only from the verified allowlist, `docs/SCIENTIFIC_AUDIT.md`).
 - `test_project.py` round-trips the native `.doestudio` file.
-- `test_portability.py` tests the `tools/check_env.py` checker, checks the `.venv-mac` environment, the zip package and absolute paths, and checks the syntax of `Iniciar_DoE.command` with `bash -n`. Running the launcher with broken environments, the clean install and really opening the program are only automated on Windows; on a Mac those tests show up as `SKIP`.
+- `test_portability.py` tests the `tools/check_env.py` checker, checks the `.venv-mac` environment, the zip package and absolute paths, and checks the syntax of `Start_DoE.command` with `bash -n`. Running the launcher with broken environments, the clean install and really opening the program are only automated on Windows; on a Mac those tests show up as `SKIP`.
 - `run_all.py` runs every suite and summarizes each test: `ok` (passed), `FAIL` (failed), `SKIP` (could not run on this computer, with the reason) and `N/A` (does not apply to this copy). The zip package tests only run in the development folder, because the package builder is not inside the zip.
 
 ```bash
@@ -221,14 +221,14 @@ tests/                         Automated tests (includes test_about, test_projec
 
 Tested versions: Python 3.14, Streamlit 1.66, pandas 3.0, NumPy 2.5, SciPy 1.18, Plotly 7.1 and openpyxl 3.1 (full list in `constraints.txt`). The same versions have ready-made packages for Python 3.12, 3.13 and 3.14 on macOS (Intel and Apple Silicon).
 
-**Clean install (to reproduce the results):** unzip the package (section 9) into a new folder and open `Iniciar_DoE.command`. It creates `.venv-mac`, installs exactly the versions in `requirements.txt` and `constraints.txt`, and checks the environment with `tools/check_env.py` before opening.
+**Clean install (to reproduce the results):** unzip the package (section 9) into a new folder and open `Start_DoE.command`. It creates `.venv-mac`, installs exactly the versions in `requirements.txt` and `constraints.txt`, and checks the environment with `tools/check_env.py` before opening.
 
 ### 9. Sharing with other people
 
 1. In Terminal, in the program folder, run:
 
    ```bash
-   .venv-mac/bin/python tools/gerar_pacote.py
+   .venv-mac/bin/python tools/build_package.py
    ```
 
    This creates `dist/DoE_Studio_YYYY-MM-DD.zip` (about 150 KB). To open the folder, run `open dist`.
@@ -241,9 +241,9 @@ Tested versions: Python 3.14, Streamlit 1.66, pandas 3.0, NumPy 2.5, SciPy 1.18,
 What the package includes and leaves out:
 
 - **It includes** the program, launchers, `.doestudio` scripts, both READMEs, `docs/SCIENTIFIC_AUDIT.md`, requirements/constraints and the tests.
-- **It leaves out** the package builder (`tools/gerar_pacote.py` and `Gerar_Pacote.bat`).
+- **It leaves out** the package builder (`tools/build_package.py` and `Build_Package.bat`).
 - **It leaves out** `.venv-mac` (machine-specific). First run installs locally (Python 3.12+ and internet).
 - **It leaves out** experiment data: keep your `.doestudio` and/or Excel files.
-- The Mac launcher is packed with execute permission. After unzipping, run `./Associar_Extensao_Doestudio.command` if you want double-click on `.doestudio`.
+- The Mac launcher is packed with execute permission. After unzipping, run `./Associate_Doestudio.command` if you want double-click on `.doestudio`.
 
 **When you update the program**, build a new package (the file name includes the date) and send it again. Recipients can unzip it over the old folder, replacing the files. That keeps their installation, so the program still starts quickly.

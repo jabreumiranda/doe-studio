@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Log = Join-Path $env:TEMP "doe_studio_open.log"
-$Bat = Join-Path $Root "Iniciar_DoE.bat"
+$Bat = Join-Path $Root "Start_DoE.bat"
 
 function Write-Log([string]$msg) {
     $line = "{0:yyyy-MM-dd HH:mm:ss} {1}" -f (Get-Date), $msg
@@ -21,7 +21,7 @@ try {
     Remove-Item Env:DOE_CHECK_ONLY -ErrorAction SilentlyContinue
 
     if (-not (Test-Path -LiteralPath $Bat)) {
-        throw "Iniciar_DoE.bat was not found in: $Root"
+        throw "Start_DoE.bat was not found in: $Root"
     }
     if (-not (Test-Path -LiteralPath $ProjectPath)) {
         throw "File not found: $ProjectPath"

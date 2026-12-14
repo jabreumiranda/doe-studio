@@ -3,8 +3,8 @@
 cd "$(dirname "$0")" || exit 1
 ROOT="$(pwd)"
 APP="$ROOT/DoE Studio Project.app"
-OPENER="$ROOT/Abrir_Doestudio.command"
-chmod +x "$OPENER" "$ROOT/Iniciar_DoE.command" 2>/dev/null
+OPENER="$ROOT/Open_Doestudio.command"
+chmod +x "$OPENER" "$ROOT/Start_DoE.command" 2>/dev/null
 
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -35,7 +35,7 @@ PLIST
 cat > "$APP/Contents/MacOS/open-doestudio" <<EOF
 #!/bin/bash
 ROOT="$ROOT"
-exec "\$ROOT/Abrir_Doestudio.command" "\$@"
+exec "\$ROOT/Open_Doestudio.command" "\$@"
 EOF
 chmod +x "$APP/Contents/MacOS/open-doestudio"
 

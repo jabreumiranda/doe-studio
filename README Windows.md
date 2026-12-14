@@ -23,7 +23,7 @@ To check, open the Start menu, type `cmd`, open the Command Prompt and type `pyt
 ### 2. Opening the program
 
 1. Open the program folder (`DoE Studio`).
-2. **Double-click `Iniciar_DoE.bat`**.
+2. **Double-click `Start_DoE.bat`**.
    - If the blue **"Windows protected your PC"** warning appears, click **More info → Run anyway**.
 3. A black window opens:
    - **The first time**, it installs everything by itself (you will see "Setting up the DoE Studio environment..."). This takes a few minutes.
@@ -128,7 +128,7 @@ python -m venv .venv
 ### 5. Saving and resuming later
 
 - **Native project (`.doestudio`)**: in the sidebar, use **New / Open / Save / Save as…**. That file stores the full state (design, data — including empty responses —, models, diagnostics and optimization). After editing the data table, click **Save** again and replace the old `.doestudio`. The **ℹ️ About** tab documents methods and references; details are in `docs/SCIENTIFIC_AUDIT.md`.
-- **Double-click `.doestudio` (Windows):** run **once** `Associar_Extensao_Doestudio.bat` (no admin). Undo with `Desassociar_Extensao_Doestudio.bat`. If you move the DoE Studio folder, associate again. If the file opens in **Chrome** instead: right-click → **Open with** → **Choose another app** → always use → browse to `Abrir_Doestudio.bat`. Log: `%TEMP%\doe_studio_open.log`.
+- **Double-click `.doestudio` (Windows):** run **once** `Associate_Doestudio.bat` (no admin). Undo with `Unregister_Doestudio.bat`. If you move the DoE Studio folder, associate again. If the file opens in **Chrome** instead: right-click → **Open with** → **Choose another app** → always use → browse to `Open_Doestudio.bat`. Log: `%TEMP%\doe_studio_open.log`.
 - **Excel**: **"Save data (Excel)"** (lab spreadsheet only). Closing without saving a `.doestudio` or Excel loses what lived only in the browser.
 - To resume with Excel, import in the **2. Data** tab. With `.doestudio`, double-click (after association) or use **Open project**.
 
@@ -156,9 +156,9 @@ python -m venv .venv
 | "Windows protected your PC" | Click **More info → Run anyway** |
 | The browser did not open | Type **http://localhost:8501** in the browser (or the `Local URL` shown in the black window) |
 | A different port shows up (8502, 8503...) | Another copy of the program is already running. Use the address shown, or close the other black window |
-| I copied the folder to another computer and it won't start | The launcher checks that the `.venv` environment really works and rebuilds it by itself when it came from another computer, is incomplete or corrupted. If it still fails, delete the **`.venv`** folder and run `Iniciar_DoE.bat` again |
+| I copied the folder to another computer and it won't start | The launcher checks that the `.venv` environment really works and rebuilds it by itself when it came from another computer, is incomplete or corrupted. If it still fails, delete the **`.venv`** folder and run `Start_DoE.bat` again |
 | Installation failed on the first run | Check the internet connection (and company proxy), delete the `.venv` folder and try again |
-| I want to know the environment state without opening the program | In the Command Prompt, in the program folder: `set DOE_CHECK_ONLY=1` then `Iniciar_DoE.bat`. It answers `ENV_OK`, `ENV_MISSING` (not installed), `ENV_INCOMPLETE` (missing libraries or other versions) or `ENV_BROKEN` (the environment's Python does not run) |
+| I want to know the environment state without opening the program | In the Command Prompt, in the program folder: `set DOE_CHECK_ONLY=1` then `Start_DoE.bat`. It answers `ENV_OK`, `ENV_MISSING` (not installed), `ENV_INCOMPLETE` (missing libraries or other versions) or `ENV_BROKEN` (the environment's Python does not run) |
 | A result doesn't make sense | Read the result's "ℹ️ What does this mean?" and the **📖 Guide** tab. Also check the **Residuals** plots |
 
 ### 8. For advanced users
@@ -167,13 +167,13 @@ python -m venv .venv
 
 ```text
 app.py                         User interface (Streamlit)
-Iniciar_DoE.bat / .command     Start the program (Windows / macOS)
-Abrir_Doestudio.bat / .ps1     Open a .doestudio file (Windows double-click)
-Abrir_Doestudio.command        Open a .doestudio file (macOS)
-Associar_Extensao_Doestudio.*  Register .doestudio double-click
-Desassociar_Extensao_Doestudio.bat  Remove the association (Windows)
+Start_DoE.bat / .command     Start the program (Windows / macOS)
+Open_Doestudio.bat / .ps1     Open a .doestudio file (Windows double-click)
+Open_Doestudio.command        Open a .doestudio file (macOS)
+Associate_Doestudio.*  Register .doestudio double-click
+Unregister_Doestudio.bat  Remove the association (Windows)
 requirements.txt / constraints.txt / requirements-dev.txt
-Gerar_Pacote.bat               Build the zip under dist/ (section 9)
+Build_Package.bat               Build the zip under dist/ (section 9)
 tools/check_env.py             Environment check
 tools/associate_doestudio.py   Windows .doestudio registry helper
 docs/SCIENTIFIC_AUDIT.md       Internal scientific audit
@@ -208,11 +208,11 @@ tests/                         Automated tests (includes test_about, test_projec
 
 Tested versions: Python 3.14, Streamlit 1.66, pandas 3.0, NumPy 2.5, SciPy 1.18, Plotly 7.1 and openpyxl 3.1 (full list in `constraints.txt`). The same versions have ready-made packages for Python 3.12 and 3.13, on Windows and macOS.
 
-**Clean install (to reproduce the results):** download or build the zip (section 9), unzip it into a new folder and run `Iniciar_DoE.bat`. It creates `.venv`, installs exactly the versions in `requirements.txt` and `constraints.txt`, and checks the environment with `tools\check_env.py` before opening. To repeat this test automatically: `set DOE_SLOW=1` then `.\.venv\Scripts\python.exe tests\test_portability.py`.
+**Clean install (to reproduce the results):** download or build the zip (section 9), unzip it into a new folder and run `Start_DoE.bat`. It creates `.venv`, installs exactly the versions in `requirements.txt` and `constraints.txt`, and checks the environment with `tools\check_env.py` before opening. To repeat this test automatically: `set DOE_SLOW=1` then `.\.venv\Scripts\python.exe tests\test_portability.py`.
 
 ### 9. Sharing with other people
 
-1. **Double-click `Gerar_Pacote.bat`**. It creates `dist\DoE_Studio_YYYY-MM-DD.zip` (about 150 KB) and opens the `dist` folder.
+1. **Double-click `Build_Package.bat`**. It creates `dist\DoE_Studio_YYYY-MM-DD.zip` (about 150 KB) and opens the `dist` folder.
 2. Send that zip by e-mail, Teams, OneDrive or USB drive.
 3. The person who receives it:
    - unzips it (on Windows, right-click → **Extract All**; on a Mac, double-click);
@@ -222,10 +222,10 @@ Tested versions: Python 3.14, Streamlit 1.66, pandas 3.0, NumPy 2.5, SciPy 1.18,
 What the package includes and leaves out:
 
 - **It includes** the program (`app.py`, `doe/`), launchers, `.doestudio` open/associate scripts, both READMEs, `docs/SCIENTIFIC_AUDIT.md`, requirements/constraints and the tests.
-- **It leaves out** the package builder (`Gerar_Pacote.bat` and `tools\gerar_pacote.py`).
+- **It leaves out** the package builder (`Build_Package.bat` and `tools\build_package.py`).
 - **It leaves out** `.venv` (hundreds of MB; machine-specific). First run installs locally (Python 3.12+ and internet that first time).
 - **It leaves out** experiment data: keep your `.doestudio` and/or Excel files.
 - The Mac launcher is packed with execute permission.
-- After unzipping on Windows, run **once** `Associar_Extensao_Doestudio.bat` if you want double-click on `.doestudio`.
+- After unzipping on Windows, run **once** `Associate_Doestudio.bat` if you want double-click on `.doestudio`.
 
 **When you update the program**, build a new package (the file name includes the date) and send it again. Recipients can unzip it over the old folder, replacing the files. That keeps their installation, so the program still starts quickly.

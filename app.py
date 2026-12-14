@@ -1,6 +1,6 @@
 """DoE Studio — design and analysis of experiments.
 
-Run with:  streamlit run app.py   (or double-click Iniciar_DoE.bat)
+Run with:  streamlit run app.py   (or double-click Start_DoE.bat)
 
 To open a project from the command line:
   streamlit run app.py -- path/to/file.doestudio
@@ -3712,7 +3712,7 @@ def render_project_panel() -> None:
 
     up = st.file_uploader(("Open project (.doestudio)"),
                           type=["doestudio"], key="proj_uploader",
-                          help=("Native DoE Studio file. Double-click (after Associar_Extensao_Doestudio.bat) "
+                          help=("Native DoE Studio file. Double-click (after Associate_Doestudio.bat) "
                                  "or the command line also open the project."))
     if up is not None:
         token = (up.name, up.size)

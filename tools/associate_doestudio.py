@@ -13,7 +13,10 @@ import winreg
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PS1 = ROOT / "Abrir_Doestudio.ps1"
+PS1 = ROOT / "Open_Doestudio.ps1"
+# Current openers, plus the names used before the English filename cleanup.
+OPENERS = ("Open_Doestudio.ps1", "Open_Doestudio.bat")
+LEGACY_OPENERS = ("Abrir_Doestudio.ps1", "Abrir_Doestudio.bat")
 EXT = ".doestudio"
 PROGID = "DoEStudio.Project"
 FILEEXTS = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.doestudio"
@@ -53,8 +56,8 @@ def unregister() -> None:
     _delete_tree(winreg.HKEY_CURRENT_USER, FILEEXTS)
     _delete_tree(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{EXT}")
     _delete_tree(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{PROGID}")
-    _delete_tree(winreg.HKEY_CURRENT_USER, r"Software\Classes\Applications\Abrir_Doestudio.ps1")
-    _delete_tree(winreg.HKEY_CURRENT_USER, r"Software\Classes\Applications\Abrir_Doestudio.bat")
+    for app in OPENERS + LEGACY_OPENERS:
+        _delete_tree(winreg.HKEY_CURRENT_USER, rf"Software\Classes\Applications\{app}")
 
 
 def register() -> str:
@@ -68,19 +71,19 @@ def register() -> str:
         winreg.SetValueEx(k, PROGID, 0, winreg.REG_NONE, b"")
 
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{PROGID}") as k:
-        winreg.SetValueEx(k, None, 0, winreg.REG_SZ, "Projeto DoE Studio")
+        winreg.SetValueEx(k, None, 0, winreg.REG_SZ, "DoE Studio Project")
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{PROGID}\DefaultIcon") as k:
         # Reuse powershell icon; a custom .ico can replace this later.
         winreg.SetValueEx(k, None, 0, winreg.REG_SZ, f"{_powershell()},0")
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{PROGID}\shell") as k:
         winreg.SetValueEx(k, None, 0, winreg.REG_SZ, "open")
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{PROGID}\shell\open") as k:
-        winreg.SetValueEx(k, None, 0, winreg.REG_SZ, "Abrir com DoE Studio")
+        winreg.SetValueEx(k, None, 0, winreg.REG_SZ, "Open with DoE Studio")
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{PROGID}\shell\open\command") as k:
         winreg.SetValueEx(k, None, 0, winreg.REG_SZ, cmd)
 
     # Appear in "Open with" for both .ps1 and .bat launchers.
-    for app in ("Abrir_Doestudio.ps1", "Abrir_Doestudio.bat"):
+    for app in OPENERS:
         with winreg.CreateKeyEx(
             winreg.HKEY_CURRENT_USER, rf"Software\Classes\Applications\{app}\shell\open\command"
         ) as k:
@@ -109,7 +112,7 @@ def main(argv: list[str]) -> int:
     print()
     print("Try double-clicking the .doestudio file.")
     print("If it still opens in Chrome: right-click - Open with - Choose another app")
-    print("- Always use this app - browse to Abrir_Doestudio.bat in this folder.")
+    print("- Always use this app - browse to Open_Doestudio.bat in this folder.")
     print(f"Log: {Path(os.environ.get('TEMP', '.')) / 'doe_studio_open.log'}")
     return 0
 
