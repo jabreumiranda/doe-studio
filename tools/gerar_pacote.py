@@ -14,7 +14,8 @@ TOP = "DoE Studio"
 INCLUDE = ["app.py", "requirements.txt", "constraints.txt", "requirements-dev.txt", "Iniciar_DoE.bat",
            "Iniciar_DoE.command", "Abrir_Doestudio.bat", "Abrir_Doestudio.ps1", "Abrir_Doestudio.command",
            "Associar_Extensao_Doestudio.bat", "Associar_Extensao_Doestudio.command",
-           "Desassociar_Extensao_Doestudio.bat", "README Windows.md", "README MacOS.md", "doe", "tests",
+           "Desassociar_Extensao_Doestudio.bat", "README Windows.md", "README MacOS.md",
+           "README.md", "LICENSE", "CITATION.cff", "doe", "tests",
            "tools/check_env.py", "tools/associate_doestudio.py", "docs", ".streamlit"]
 SKIP_DIRS = {"__pycache__", ".pytest_cache", ".venv", ".venv-mac", "DoE Studio Project.app"}
 SKIP_NAMES = {"pyvenv.cfg"}

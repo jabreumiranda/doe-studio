@@ -265,7 +265,8 @@ def test_package_has_no_venv_and_no_absolute_paths():
     assert all(n.startswith("DoE Studio/") for n in names)
     assert not any(".venv" in n or "pyvenv.cfg" in n or "site-packages" in n or n.endswith(".pyc") for n in names)
     for need in ("app.py", "requirements.txt", "constraints.txt", "requirements-dev.txt", "tools/check_env.py",
-                 "Iniciar_DoE.bat", "Iniciar_DoE.command", "tests/test_audit.py", "tests/test_core.py"):
+                 "Iniciar_DoE.bat", "Iniciar_DoE.command", "tests/test_audit.py", "tests/test_core.py",
+                 "README.md", "LICENSE", "CITATION.cff"):
         assert f"DoE Studio/{need}" in names, need
     assert not any(n.removeprefix("DoE Studio/") == "tests/_tmp_prefs"
                    or n.removeprefix("DoE Studio/").startswith("tests/_tmp_prefs/") for n in names)
