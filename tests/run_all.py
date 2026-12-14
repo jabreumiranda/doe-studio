@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = ["test_core.py", "test_crosscheck.py", "test_style.py", "test_app.py", "test_audit.py",
           "test_integration.py", "test_about.py", "test_project.py", "test_press.py",
-          "test_robustness.py", "test_publication.py", "test_chromatography.py", "test_manual_candidate.py",
+          "test_robustness.py", "test_publication.py", "test_manual_candidate.py",
           "test_opt_search_domain.py", "test_session_persist.py", "test_save_widget_flush.py",
           "test_portability.py"]
 LINE = re.compile(r"^(ok|FAIL|SKIP|N/A)\s+(test_\w+)")

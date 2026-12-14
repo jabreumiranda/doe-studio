@@ -14,8 +14,6 @@ The application is written in Python and Streamlit. It runs on the user’s comp
 - Optional Robustness Analysis around an operating point
 - Excel import and export, and a saved project file
 
-A chromatography helper (`doe/chromatography.py`) computes resolution and theoretical plates from retention time and peak width at half-height. It stands apart from a DoE study.
-
 ## Experimental design methods
 
 - Full factorial designs and fractional factorial designs, including blocking

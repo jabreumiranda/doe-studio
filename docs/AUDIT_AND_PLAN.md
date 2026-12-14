@@ -54,7 +54,7 @@ Removed from this repository rather than patched in place:
 - `build_hplc_responses.py`, `patch_doestudio_12_responses.py`, `gerar_relatorio_doe.py`, `_gen_focus_canvas.py`, `_gen_opt_canvas.py`.
 - `scripts/` (`hplc_candidate_selection.py`, `save_hplc_treated_project.py`, `make_gradiente_categorical.py`, `audit_hplc_analysis_treatment.py`).
 - `tests/test_model_reliability_hplc.py` and `tests/_probe_robustness.py`.
-- The project-file tests inside `test_opt_search_domain.py`, `test_manual_candidate.py`, and `test_chromatography.py`.
+- The project-file tests inside `test_opt_search_domain.py` and `test_manual_candidate.py`.
 
 `tests/test_press.py` keeps the synthetic PRESS check that had been sitting in the excluded HPLC file.
 
@@ -62,7 +62,7 @@ Windows and macOS user-profile paths are not in this tree. A portability test fa
 
 ## Features kept
 
-The DoE workflow in `doe/` and `app.py` is the backup’s workflow: designs, models, ANOVA, diagnostics, desirability, project files, Excel import/export, bilingual interface, and the optional robustness screen. `doe/chromatography.py` remains a small helper for resolution and plate count. It is not an HPLC application.
+The DoE workflow in `doe/` and `app.py` is the backup’s workflow: designs, models, ANOVA, diagnostics, desirability, project files, Excel import/export, bilingual interface, and the optional robustness screen.
 
 ## Prioritized next steps
 
