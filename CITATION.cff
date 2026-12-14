@@ -1,8 +1,9 @@
 cff-version: 1.2.0
 title: DoE Studio
 message: >-
-  If you use this software, please cite it. Do not describe it as validated
-  unless a later release records that evidence.
+  If you use this software, please cite it using the metadata in this file.
+  This citation does not establish scientific or regulatory validation of
+  the implementation.
 type: software
 authors:
   - given-names: Julio
@@ -12,6 +13,8 @@ date-released: 2026-12-13
 repository-code: https://github.com/jabreumiranda/doe-studio
 license: LicenseRef-AllRightsReserved
 abstract: >-
-  General-purpose Design of Experiments software, with an optional Robustness
-  Analysis module. This citation does not claim regulatory or peer-reviewed
-  validation of the implementation.
+  Local Design of Experiments application. It builds factorial,
+  response-surface, mixture, and D-optimal designs, fits ordinary
+  least-squares models, and reports ANOVA, diagnostics, and a numerical
+  desirability search. Robustness Analysis is optional. This record does
+  not claim scientific or regulatory validation of the implementation.
