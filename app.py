@@ -30,6 +30,7 @@ from doe import optimal as od
 from doe import optimize as opt
 from doe import plots as pl
 from doe import project as proj
+from doe import publication_ui as pubui
 from doe import robustness as rob
 from doe import session_persist as sp
 from doe import style as sty
@@ -200,6 +201,22 @@ def _ensure_widget(key: str, default) -> None:
     """Initialize a keyed widget's session value once (never pass value= alongside key=)."""
     if key not in ss:
         ss[key] = default
+
+
+def _drop_preassigned_readonly(key: str) -> None:
+    """Drop a value assigned earlier this run to a read-only widget key.
+
+    ``st.data_editor`` and buttons reject session_state writes. A saved project
+    used to restore those keys on open, and Streamlit then stopped the page
+    (the red box under the data table).
+    """
+    try:
+        from streamlit.runtime.state import get_session_state
+        if not get_session_state().is_new_state_value(key):
+            return
+    except Exception:  # noqa: BLE001
+        return
+    ss.pop(key, None)
 
 
 def _clamp_session_number(key: str, lo: float, hi: float, default: float) -> None:
@@ -1243,10 +1260,11 @@ if _boot_blocked:
         st.caption("The full project menu appears after you continue.")
     st.stop()
 
-tab_plan, tab_data, tab_an, tab_opt, tab_rob, tab_help, tab_about = st.tabs(
+tab_plan, tab_data, tab_an, tab_opt, tab_rob, tab_pub, tab_help, tab_about = st.tabs(
     [("1. Design"), ("2. Data"), ("3. Analysis"),
      ("4. Optimization"),
      ("5. Robustness & Design Space"),
+     ("6. Publication Figures"),
      ("📖 Guide"),
      ("ℹ️ About")])
 
@@ -3033,8 +3051,10 @@ def _robust_criteria_editor(fits: dict) -> list[rob.AcceptanceCriterion]:
 
     mode_opts = list(rob.MODES)
     mode_fmt = {m: rob.MODE_LABELS[m] for m in mode_opts}
+    ed_key = f"robust_crit_ed_{sig}"
+    _drop_preassigned_readonly(ed_key)
     ed = st.data_editor(
-        cdf, num_rows="fixed", key=f"robust_crit_ed_{sig}", hide_index=True, width="stretch",
+        cdf, num_rows="fixed", key=ed_key, hide_index=True, width="stretch",
         disabled=["Resposta"],
         column_config=labeled(cdf, {
             "Modo": st.column_config.SelectboxColumn(options=mode_opts,
@@ -3247,6 +3267,7 @@ def render_robustness() -> None:
             for w in a.warnings:
                 if w not in a.reliability_reasons:
                     st.caption(f"  ⚠️ {w}")
+        _drop_preassigned_readonly("robust_save_crit")
         if st.button(("Save criteria to project"), key="robust_save_crit"):
             ss.robust_settings = {
                 **(ss.robust_settings or {}),
@@ -3269,6 +3290,7 @@ def render_robustness() -> None:
             ("Prediction grid and simultaneous acceptance"),
             ("A point is acceptable only if ALL complete active criteria are satisfied."))
         lower, upper, n_levels, mode, design_lo, design_hi = _robust_region_controls(factors, design_Xc)
+        _drop_preassigned_readonly("robust_go_space")
         if st.button(("Compute design space"), key="robust_go_space"):
             _run_design_space(fits, criteria, factors, lower, upper, n_levels, mode)
 
@@ -3465,6 +3487,7 @@ def render_robustness() -> None:
         mode = rs.get("mode", rob.MEAN_MODE)
         ref = _robust_ref_point(factors, lower, upper, key_prefix="robust_ref_bound")
         # Show predicted responses at the nominal method (what OFAT starts from).
+        _drop_preassigned_readonly("robust_go_bound")
         if st.button(("Compute OFAT robustness at point"),
                      key="robust_go_bound"):
             with st.spinner(("Predicting at the point and sweeping each factor…")):
@@ -3654,6 +3677,17 @@ with tab_rob:
         ("Region where all active analytical criteria are met simultaneously, "
           "with model uncertainty and design support."))
     render_robustness()
+
+with tab_pub:
+    _plan_section(
+        ("Publication figures"),
+        ("Matplotlib export from the current design and from the analysis, optimization, "
+          "and robustness results. Interactive charts stay on the other tabs."))
+    _fits_now, _auto_now = current_fits()
+    pubui.render(
+        ss.data, ss.factors, _fits_now, ss.get("opt_result"), ss.get("robust_settings"),
+        getattr(ss.design_info, "kind", None) if ss.design_info else None,
+    )
 
 with tab_help:
     _plan_section(

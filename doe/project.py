@@ -190,7 +190,7 @@ def _manual_candidate_from_json(d: dict | None) -> dict | None:
 
 def library_fingerprint() -> dict[str, str]:
     out = {"doe_studio": __version__}
-    for name in ("numpy", "pandas", "scipy", "plotly", "streamlit", "openpyxl"):
+    for name in ("numpy", "pandas", "scipy", "matplotlib", "plotly", "streamlit", "openpyxl"):
         try:
             import importlib.metadata as md
             out[name] = md.version(name)
@@ -212,11 +212,25 @@ _PLANNING_KEY_PREFIXES = (
 _PLANNING_EXACT_KEYS = frozenset({
     "process_design_kind", "mixture_design_kind", "exp_type", "analysis_response",
 })
-# Buttons / ephemeral previews are read-only in Streamlit session_state — never persist them.
+# Buttons, download buttons and previews are read-only in Streamlit session_state.
+# Restoring them on open raises StreamlitValueAssignmentNotAllowedError.
 _UI_STATE_SKIP_KEYS = frozenset({
-    "aug_go", "aug_preview",
+    "aug_go", "aug_add", "aug_preview",
+    "robust_save_crit", "robust_go_space", "robust_go_bound",
+    "robust_conf_csv", "robust_conf_xlsx", "robust_rep_md", "robust_rep_xlsx",
 })
 _UI_STATE_SKIP_SUFFIXES = ("_go", "_reset", "_add_row", "_rm_row")
+
+
+def _is_data_editor_widget_state(value: Any) -> bool:
+    """True for the session value of ``st.data_editor``.
+
+    That key is read-only. Writing it back on open raises
+    ``StreamlitValueAssignmentNotAllowedError`` and stops the script after the
+    data table (the red box on tab 2). The edited table is stored separately
+    (criteria, goals, the data matrix).
+    """
+    return isinstance(value, dict) and set(value) == {"edited_rows", "added_rows", "deleted_rows"}
 
 
 def _is_persistable_ui_key(sk: str) -> bool:
@@ -259,7 +273,7 @@ def snapshot_ui_state(ss: Any) -> dict:
     out = {}
     for k, v in ss.items():
         sk = str(k)
-        if _is_persistable_ui_key(sk) and _jsonable(v):
+        if _is_persistable_ui_key(sk) and _jsonable(v) and not _is_data_editor_widget_state(v):
             out[sk] = _to_jsonable(v)
     return out
 
@@ -429,7 +443,8 @@ def apply_state(ss: Any, project: dict, *, mark_clean: bool = True) -> list[str]
 
     # Restore planning / analysis widget values (design type, D-opt counts, model terms, …).
     for k, v in (project.get("ui_state") or {}).items():
-        if _is_persistable_ui_key(str(k)):
+        # Skip data_editor payloads saved before this filter (read-only widget keys).
+        if _is_persistable_ui_key(str(k)) and not _is_data_editor_widget_state(v):
             ss[k] = v
 
     analysis = {}

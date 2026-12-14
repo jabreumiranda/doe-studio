@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 
 MIN_PYTHON = (3, 12)
-MODULES = {"numpy": "numpy", "pandas": "pandas", "scipy": "scipy", "plotly": "plotly", "streamlit": "streamlit",
-           "openpyxl": "openpyxl"}
+MODULES = {"numpy": "numpy", "pandas": "pandas", "scipy": "scipy", "matplotlib": "matplotlib",
+           "plotly": "plotly", "streamlit": "streamlit", "openpyxl": "openpyxl"}
 
 
 def requirements(path: Path) -> list[tuple[str, str]]:

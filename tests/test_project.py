@@ -401,6 +401,35 @@ def test_goals_table_and_manual_candidate_roundtrip():
     assert out["_project"]["manual_candidate"]["actual_input"]["A"] == 5.0
 
 
+def test_data_editor_widget_state_is_not_restored():
+    """Opening a project must not assign st.data_editor's read-only session key."""
+    ss = _process_design(analyzed=True)
+    ss.robust_n_levels = 11
+    ss.robust_save_crit = False
+    ss["robust_crit_ed_Y"] = {
+        "edited_rows": {},
+        "added_rows": [],
+        "deleted_rows": [],
+    }
+    raw = proj.save_bytes(ss)
+    _manifest, project = proj.read_archive(raw)
+    assert "robust_crit_ed_Y" not in project["ui_state"]
+    assert "robust_save_crit" not in project["ui_state"]
+    assert project["ui_state"]["robust_n_levels"] == 11
+    # Files saved before the filter still contain the key.
+    project["ui_state"]["robust_crit_ed_Y"] = {
+        "edited_rows": {"0": {"Ativo": True}},
+        "added_rows": [],
+        "deleted_rows": [],
+    }
+    project["ui_state"]["robust_save_crit"] = False
+    fresh = _base_ss()
+    proj.apply_state(fresh, project)
+    assert "robust_crit_ed_Y" not in fresh
+    assert "robust_save_crit" not in fresh
+    assert fresh.robust_n_levels == 11
+
+
 def test_robustness_settings_roundtrip():
     from doe.robustness import AcceptanceCriterion
     ss = _process_design(analyzed=True)

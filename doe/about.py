@@ -467,7 +467,7 @@ REFERENCES = {
 }
 
 
-RUNTIME_PACKAGES = ["numpy", "pandas", "scipy", "plotly", "streamlit", "openpyxl"]
+RUNTIME_PACKAGES = ["numpy", "pandas", "scipy", "matplotlib", "plotly", "streamlit", "openpyxl"]
 DEV_PACKAGES = ["statsmodels", "patsy", "formulaic"]
 
 
@@ -659,8 +659,8 @@ judgement. Adequate precision equal to 4 yields a warning (not success).
 
 {rt_lines}
 
-Roles: NumPy/SciPy/pandas — numerical linear algebra and statistics; Plotly — charts;
-Streamlit — UI; openpyxl — Excel.
+Roles: NumPy/SciPy/pandas — numerical linear algebra and statistics; Plotly — interactive
+charts; Matplotlib — publication figures; Streamlit — UI; openpyxl — Excel.
 
 **Reference tests only** (`requirements-dev.txt`; **not** used by the app in normal use):
 
