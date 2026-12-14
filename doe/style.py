@@ -297,6 +297,45 @@ def has_colorscale(fig: go.Figure) -> bool:
     return any(tr.type in ("contour", "surface", "heatmap") for tr in fig.data)
 
 
+def _set_font_size(font, size: int) -> None:
+    if font is not None:
+        font.size = size
+
+
+def _apply_font_size(fig: go.Figure, which: str, size: int) -> None:
+    """Per-chart font size. ``which`` is title, axis, tick or text."""
+    size = max(6, min(int(size), 48))
+    if which == "title":
+        _set_font_size(fig.layout.title.font, size)
+        return
+    if which == "axis":
+        for name in _axis_names(fig, r"[xy]axis\d*"):
+            _set_font_size(fig.layout[name].title.font, size)
+        for sc in _scenes(fig):
+            for ax in ("xaxis", "yaxis", "zaxis"):
+                _set_font_size(fig.layout[sc][ax].title.font, size)
+        for tr in fig.data:
+            if tr.type in ("contour", "surface", "heatmap") and tr.colorbar is not None:
+                _set_font_size(tr.colorbar.title.font, size)
+        return
+    if which == "tick":
+        for name in _axis_names(fig, r"[xy]axis\d*"):
+            _set_font_size(fig.layout[name].tickfont, size)
+        for sc in _scenes(fig):
+            for ax in ("xaxis", "yaxis", "zaxis"):
+                _set_font_size(fig.layout[sc][ax].tickfont, size)
+        for tr in fig.data:
+            if tr.type in ("contour", "surface", "heatmap") and tr.colorbar is not None:
+                _set_font_size(tr.colorbar.tickfont, size)
+        return
+    if which == "text":
+        _set_font_size(fig.layout.font, size)
+        if fig.layout.legend is not None:
+            _set_font_size(fig.layout.legend.font, size)
+        for ann in fig.layout.annotations:
+            _set_font_size(ann.font, size)
+
+
 def apply_overrides(fig: go.Figure, ov: dict) -> go.Figure:
     for slot, value in ov.items():
         kind, *rest = slot.split(":")
@@ -346,6 +385,12 @@ def apply_overrides(fig: go.Figure, ov: dict) -> go.Figure:
                 # Clamp: a corrupted/tiny height flattens Plotly charts in Streamlit columns.
                 h = int(float(value))
                 fig.update_layout(height=max(200, min(h, 2000)))
+            elif kind == "w" and value not in (None, "", 0):
+                w = int(float(value))
+                if w > 0:
+                    fig.update_layout(width=max(320, min(w, 2400)))
+            elif kind in ("fs_title", "fs_axis", "fs_tick", "fs_text") and value not in (None, ""):
+                _apply_font_size(fig, kind[3:], int(float(value)))
         except (IndexError, KeyError, ValueError, TypeError, AttributeError):
             continue
     return fig

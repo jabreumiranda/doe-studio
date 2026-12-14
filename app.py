@@ -181,7 +181,31 @@ def _store_override(key: str, slot: str, wkey: str) -> None:
             ss[wkey] = val
         except (TypeError, ValueError):
             return
+    elif slot == "w":
+        if ss.get(f"ov_{key}_wfull", True):
+            ss.chart_ov.setdefault(key, {}).pop("w", None)
+            return
+        try:
+            val = max(320, min(int(float(val)), 2400))
+            ss[wkey] = val
+        except (TypeError, ValueError):
+            return
+    elif slot.startswith("fs_"):
+        try:
+            val = max(6, min(int(float(val)), 48))
+            ss[wkey] = val
+        except (TypeError, ValueError):
+            return
     ss.chart_ov.setdefault(key, {})[slot] = val
+
+
+def _store_full_width(key: str) -> None:
+    """Full width clears a saved pixel width; unchecking it keeps the width field."""
+    ov = ss.chart_ov.setdefault(key, {})
+    if ss.get(f"ov_{key}_wfull", True):
+        ov.pop("w", None)
+    else:
+        _store_override(key, "w", f"ov_{key}_w")
 
 
 def _wkey(key: str, slot: str) -> str:
@@ -340,6 +364,24 @@ def chart_editor(key: str, texts, colors, has_scale: bool, base_height: int) -> 
             _ensure_widget(wk, bool(ov.get("csr", False)))
             st.checkbox(("Reverse palette"), key=wk,
                         on_change=_store_override, args=(key, "csr", wk))
+        st.markdown("**" + ("Size") + "**")
+        wk_full = f"ov_{key}_wfull"
+        _ensure_widget(wk_full, "w" not in ov)
+        st.checkbox(("Full width"), key=wk_full, on_change=_store_full_width, args=(key,),
+                    help=("Uncheck to set the width in pixels. The image from the 📷 icon uses this size."))
+        wk_w = f"ov_{key}_w"
+        raw_w = ov.get("w", 900)
+        try:
+            w0 = int(float(raw_w))
+        except (TypeError, ValueError):
+            w0 = 900
+        w0 = max(320, min(w0, 2400))
+        _ensure_widget(wk_w, w0)
+        _clamp_session_number(wk_w, 320, 2400, 900)
+        size_cols = st.columns(2)
+        size_cols[0].number_input(("Width (px)"), min_value=320, max_value=2400, step=20, key=wk_w,
+                                  disabled=bool(ss[wk_full]),
+                                  on_change=_store_override, args=(key, "w", wk_w))
         wk = f"ov_{key}_h"
         raw_h = ov.get("h", base_height)
         try:
@@ -354,14 +396,89 @@ def chart_editor(key: str, texts, colors, has_scale: bool, base_height: int) -> 
         except (TypeError, ValueError):
             ss[wk] = h0
         # Keyword-only bounds; never pass value= alongside key= (session conflict → weird heights).
-        st.number_input(("Height (px)"), min_value=200, max_value=2000, step=50, key=wk,
-                        on_change=_store_override, args=(key, "h", wk))
+        size_cols[1].number_input(("Height (px)"), min_value=200, max_value=2000, step=50, key=wk,
+                                  on_change=_store_override, args=(key, "h", wk))
+        st.markdown("**" + ("Fonts") + "**")
+        st.caption(("Sizes for this chart. Chart appearance in the sidebar sets the default for every chart."))
+        font_specs = (
+            ("fs_title", ("Title"), 8, 48, int(sty.S("title_size"))),
+            ("fs_axis", ("Axis titles"), 8, 48, int(sty.S("axis_title_size"))),
+            ("fs_tick", ("Tick labels"), 6, 48, int(sty.S("tick_size"))),
+            ("fs_text", ("Other text"), 6, 48, int(sty.S("font_size"))),
+        )
+        font_cols = st.columns(2)
+        for n, (slot, label, lo, hi, default) in enumerate(font_specs):
+            fwk = _wkey(key, slot)
+            saved = ov.get(slot, default)
+            try:
+                f0 = int(float(saved))
+            except (TypeError, ValueError):
+                f0 = default
+            f0 = max(lo, min(f0, hi))
+            _ensure_widget(fwk, f0)
+            if slot not in ov:
+                ss[fwk] = f0
+                ss[f"{fwk}_base"] = f0
+            _clamp_session_number(fwk, lo, hi, default)
+            font_cols[n % 2].number_input(label, min_value=lo, max_value=hi, step=1, key=fwk,
+                                          on_change=_store_override, args=(key, slot, fwk))
         st.button(("Reset this chart"), key=f"ov_{key}_reset", on_click=_reset_chart,
                   args=(key,))
 
 
+def _sync_chart_fonts(key: str) -> None:
+    """Copy per-chart font widgets into the override, skipping untouched defaults."""
+    specs = (
+        ("fs_title", "title_size", 8, 48),
+        ("fs_axis", "axis_title_size", 8, 48),
+        ("fs_tick", "tick_size", 6, 48),
+        ("fs_text", "font_size", 6, 48),
+    )
+    if not any(f"ov_{key}_{slot}" in ss for slot, *_rest in specs):
+        return
+    ov = ss.chart_ov.setdefault(key, {})
+    for slot, style_key, lo, hi in specs:
+        wk = f"ov_{key}_{slot}"
+        if wk not in ss:
+            continue
+        try:
+            val = int(float(ss[wk]))
+        except (TypeError, ValueError):
+            continue
+        base = ss.get(f"{wk}_base")
+        if slot not in ov and base is not None and int(base) == val:
+            continue
+        if slot not in ov and base is None and val == int(sty.S(style_key)):
+            continue
+        ov[slot] = max(lo, min(val, hi))
+
+
+def _sync_chart_width(key: str) -> None:
+    """Copy the Edit-chart width widgets into the override used to draw the figure.
+
+    The checkbox value is already in session state at the start of a rerun. Reading it
+    here applies the width on that same rerun, including when the widget callback did
+    not run.
+    """
+    full_key, width_key = f"ov_{key}_wfull", f"ov_{key}_w"
+    if full_key not in ss:
+        return
+    ov = ss.chart_ov.setdefault(key, {})
+    if ss[full_key]:
+        ov.pop("w", None)
+        return
+    if width_key not in ss:
+        return
+    try:
+        ov["w"] = max(320, min(int(float(ss[width_key])), 2400))
+    except (TypeError, ValueError):
+        return
+
+
 def show(fig, key: str) -> None:
     """Applies the global style and the saved edits of this chart, then draws it with its editor."""
+    _sync_chart_width(key)
+    _sync_chart_fonts(key)
     sty.apply_global(fig)
     texts, colors = sty.text_slots(fig), sty.color_slots(fig)
     base_height = int(fig.layout.height or 450)
@@ -379,8 +496,20 @@ def show(fig, key: str) -> None:
         if isinstance(ss.chart_ov.get(key), dict) and "h" in ss.chart_ov[key]:
             ss.chart_ov[key].pop("h", None)
             ss.pop(f"ov_{key}_h", None)
+    chart_width: int | str = "stretch"
+    raw_w = fig.layout.width
+    if raw_w not in (None, ""):
+        try:
+            pix_w = int(raw_w)
+        except (TypeError, ValueError):
+            pix_w = 0
+        if pix_w >= 320:
+            chart_width = min(pix_w, 2400)
+        elif isinstance(ss.chart_ov.get(key), dict) and "w" in ss.chart_ov[key]:
+            ss.chart_ov[key].pop("w", None)
+            ss.pop(f"ov_{key}_w", None)
     st.plotly_chart(fig, theme=None, config=sty.plot_config(key), key=f"chart_{key}",
-                    height=pix_h, width="stretch")
+                    height=pix_h, width=chart_width)
     chart_editor(key, texts, colors, sty.has_colorscale(fig), base_height)
 
 
@@ -1193,6 +1322,21 @@ def style_panel() -> None:
         c = st.columns(2)
         c[0].selectbox(("Format"), sty.EXPORT_FORMATS, key="sty_export_format")
         c[1].number_input(("Resolution (scale)"), 1, 6, key="sty_export_scale")
+        st.markdown("**" + ("Fonts") + "**")
+        st.caption(("Default sizes for every chart. Edit chart, under a figure, overrides one chart."))
+        st.selectbox(("Font"), sty.FONTS, key="sty_font_family")
+        c = st.columns(2)
+        c[0].number_input(("Title: size"), 8, 40, key="sty_title_size")
+        c[1].color_picker(("Title: color"), key="sty_title_color")
+        c[0].number_input(("Axis titles: size"), 8, 36, key="sty_axis_title_size")
+        c[1].color_picker(("Axis titles: color"), key="sty_axis_title_color")
+        c[0].number_input(("Tick labels: size"), 6, 30, key="sty_tick_size")
+        c[1].color_picker(("Tick labels: color"), key="sty_tick_color")
+        c[0].number_input(("Other text: size"), 6, 30, key="sty_font_size")
+        c[1].color_picker(("Other text: color"), key="sty_font_color")
+        c = st.columns(2)
+        c[0].checkbox(("Bold title"), key="sty_title_bold")
+        c[1].checkbox(("Bold axis titles"), key="sty_axis_title_bold")
         st.button(("Reset appearance"), key="sty_reset", on_click=_reset_style,
                   width="stretch")
 
@@ -1204,19 +1348,6 @@ def style_panel() -> None:
             c = st.columns(2)
             c[0].color_picker(("Design points"), key="sty_point_color")
             c[1].color_picker(("Reference lines"), key="sty_ref_color")
-            st.markdown("**" + ("Fonts") + "**")
-            st.selectbox(("Font"), sty.FONTS, key="sty_font_family")
-            c = st.columns(2)
-            c[0].number_input(("Title: size"), 8, 40, key="sty_title_size")
-            c[1].color_picker(("Title: color"), key="sty_title_color")
-            c[0].number_input(("Axis titles: size"), 8, 36, key="sty_axis_title_size")
-            c[1].color_picker(("Axis titles: color"), key="sty_axis_title_color")
-            c[0].number_input(("Tick labels: size"), 6, 30, key="sty_tick_size")
-            c[1].color_picker(("Tick labels: color"), key="sty_tick_color")
-            c[0].number_input(("Other text: size"), 6, 30, key="sty_font_size")
-            c[1].color_picker(("Other text: color"), key="sty_font_color")
-            c[0].checkbox(("Bold title"), key="sty_title_bold")
-            c[1].checkbox(("Bold axis titles"), key="sty_axis_title_bold")
             st.markdown("**" + ("Axes, grid and background") + "**")
             c = st.columns(2)
             c[0].color_picker(("Axis color"), key="sty_axis_color")

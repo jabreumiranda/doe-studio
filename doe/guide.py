@@ -247,8 +247,8 @@ the prediction interval.
 - **Directly on the chart:** click the title, axis titles, legend or texts to edit them; drag the legend. Great for
   fine-tuning before downloading the image (📷 icon on the chart toolbar). These edits are lost when the chart is
   recomputed.
-- **✏️ Edit chart** (below each chart): titles, texts, color of each bar/series, palette and height. Kept during
-  the session.
+- **✏️ Edit chart** (below each chart): titles, texts, color of each bar/series, palette, width, height and
+  font sizes (title, axis titles, tick labels, other text). Full width is the default. Kept during the session.
 - **🎨 Chart appearance** (sidebar): fonts, sizes, colors of titles and axes, grid, background, palettes and
   format/resolution of the exported image, for **all** charts.
 """,

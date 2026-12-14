@@ -100,6 +100,27 @@ def test_global_style_and_overrides():
     sty.set_style({})
 
 
+def test_chart_width_and_font_overrides():
+    sty.set_style({})
+    fig = sty.apply_global(pl.pareto_chart(_ccd_fit()))
+    assert fig.layout.width is None
+    fig = sty.apply_overrides(fig, {"w": 0})
+    assert fig.layout.width is None
+    fig = sty.apply_overrides(fig, {
+        "w": 880, "fs_title": 22, "fs_axis": 16, "fs_tick": 11, "fs_text": 15,
+    })
+    assert fig.layout.width == 880
+    assert fig.layout.title.font.size == 22
+    assert fig.layout.xaxis.title.font.size == 16
+    assert fig.layout.yaxis.title.font.size == 16
+    assert fig.layout.xaxis.tickfont.size == 11
+    assert fig.layout.font.size == 15
+    fig = sty.apply_global(pl.pareto_chart(_ccd_fit()))
+    fig = sty.apply_overrides(fig, {"w": 10, "h": 5})
+    assert fig.layout.width == 320
+    assert fig.layout.height == 200
+
+
 def test_pareto_has_one_color_per_bar():
     sty.set_style({})
     fig = pl.pareto_chart(_ccd_fit())
