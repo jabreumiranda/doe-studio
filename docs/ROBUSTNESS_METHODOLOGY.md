@@ -103,7 +103,7 @@ The tolerance is a floating-point guard, not a scientific specification limit:
 
 **What is computed.** For one numeric factor \(j\), with the other coded coordinates fixed at \(x_0\), the code builds `linspace(lo, hi, n)` (default \(n = 81\)), inserts \(x_{0j}\) if it is not already a node, and keeps the contiguous run of acceptable nodes that contains the anchor. The anchor is \(x_{0j}\) when that node passes. Otherwise it is the acceptable node closest to \(x_{0j}\). If no node passes, the reported interval collapses to \(x_{0j}\) and a note says that nothing on the segment passed. Disjoint acceptable stretches elsewhere on the line are not reported.
 
-The walk that grows the run is bounded by the requested count \(n\), not by the length of the grid after the reference is inserted. When the inserted reference makes the grid longer than \(n\), the last node can be left out. When the requested interval collapses (`lo` equal to `hi`), `numpy.unique` shortens the grid and the same bound can read past the end. That behavior is recorded as a defect in `docs/AUDIT_AND_PLAN.md`. It was not changed in this separation.
+The walk that grows the run is bounded by the requested count \(n\), not by the length of the grid after the reference is inserted. When the inserted reference makes the grid longer than \(n\), the last node can be left out. When the requested interval collapses (`lo` equal to `hi`), `numpy.unique` shortens the grid and the same bound can read past the end.
 
 The returned ends are converted with `Factor.to_real`. The table also reports the natural difference from the nominal value.
 

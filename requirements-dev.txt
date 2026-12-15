@@ -6,3 +6,4 @@ patsy==1.0.3
 formulaic==1.2.2
 interface_meta==2.0.1
 wrapt==2.5.1
+pytest==9.2.0
