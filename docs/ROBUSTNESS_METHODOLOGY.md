@@ -54,7 +54,7 @@ where \(z(x)\) is the model row from `FitResult.design_matrix` (intercept, selec
 
 **Interpretation.** Coefficients are on the coded, possibly transformed scale. `equation_coded` prints that equation. Do not read a coefficient as a natural-unit slope unless the factor span and the transform are taken into account.
 
-**Assumptions and limitations.** Classical ordinary least squares. The pseudoinverse is defined for a rank-deficient \(Z\), but then standard errors and tests are not ordinary full-rank OLS. Diagnostics warn. They do not replace the covariance with a sandwich estimator. Exact fit (residual degrees of freedom exhausted, or a numerically perfect fit) makes \(t\) intervals undefined. These limits are already listed in `docs/SCIENTIFIC_AUDIT.md`, section 10.
+**Assumptions and limitations.** Classical ordinary least squares. The pseudoinverse is defined for a rank-deficient \(Z\), but then standard errors and tests are not ordinary full-rank OLS. Diagnostics warn. They do not replace the covariance with a sandwich estimator. A numerically perfect fit (`exact_fit`, residual degrees of freedom still positive) and a saturated fit (residual degrees of freedom zero) both leave \(t\) intervals undefined. The reliability classifier keeps those cases separate. These limits are already listed in `docs/SCIENTIFIC_AUDIT.md`, section 10.
 
 **References.** Ordinary least squares and the associated \(t\) intervals are the textbook calculations cross-checked against `statsmodels` in `tests/test_crosscheck.py`. The edition of Montgomery used for the textbook examples was not recorded. Duan (1983), https://doi.org/10.1080/01621459.1983.10478017, is the reference recorded for smearing, which this module does not use for acceptance.
 
@@ -87,7 +87,7 @@ The tolerance is a floating-point guard, not a scientific specification limit:
 | `max` | upper endpoint \(\le U\) |
 | `range` or `target` | lower endpoint \(\ge L\) and upper endpoint \(\le U\) |
 
-**Definitive label.** `evaluable` is true only when every mandatory criterion has reliability `reliable`, and, in conservative mode, an eligible prediction interval. Otherwise `overall` and `confidently_robust` are entirely false, even if some exploratory predictions exist. `confidently_robust` further requires the point not be flagged as extrapolation.
+**Definitive label.** `evaluable` is true only when every mandatory criterion has reliability `reliable`, and, in conservative mode, an eligible prediction interval. Otherwise `overall` and `confidently_robust` are entirely false, even if some exploratory predictions exist. `confidently_robust` further requires experimental support: the flag must be `supported` or `edge`. `extrapolation` means the point is outside the hull or has high leverage. `indeterminate` means the hull could not be computed. Those are different statuses, and both are excluded from `confidently_robust`. `overall` is the criteria-only mask: it evaluates response limits and does not confirm experimental support.
 
 **Marginal models** still receive exploratory pass/fail flags. They cannot turn the definitive mask on.
 
@@ -109,7 +109,7 @@ The returned ends are converted with `Factor.to_real`. The table also reports th
 
 **The product of these intervals is not a joint region.** The note in `ofat_acceptance_interval` says so. A corner formed by two OFAT ends is not tested by this routine.
 
-**Strict flag.** `strict=False` (the method-robustness default) accepts a node when every response that produced a mean or prediction-interval map passes. That includes marginal models and ignores unreliable criteria. `strict=True` requires `confidently_robust` (reliable models, and no extrapolation flag).
+**Strict flag.** `strict=False` (the method-robustness default, and the Boundary button) accepts a node when the response criteria pass. That check does not confirm experimental support, so an `extrapolation` or `indeterminate` location can still be accepted. It includes marginal models and ignores unreliable criteria. `strict=True` requires `confidently_robust` (reliable models, and a flag of `supported` or `edge`).
 
 **Implementation.** `ofat_acceptance_interval`, `boundary_table`.
 
@@ -127,11 +127,11 @@ There is no random perturbation, no Monte Carlo sample of factor error, and no m
 
 **Support of a perturbed point** (`assess_design_support`), in the numeric coded subspace:
 
-1. Inside the convex hull of the unique design points, tested with a Delaunay triangulation of the hull vertices (`scipy.spatial`). In one dimension this is the design’s min–max interval. If there are too few points, or the hull fails, the code falls back to the axis-aligned bounding box and says so in `method_notes`.
-2. Nearest-neighbor distance compared with \(1.25\) times the median nearest-neighbor spacing of the design. A point inside the hull but farther than that cut is labeled `edge`.
-3. Prediction leverage \(h(x) = z(x)^\top (Z^\top Z)^{+} z(x)\) compared with \(1.05\) times the maximum training leverage. A larger value is labeled `extrapolation`.
+1. Inside the convex hull of the unique design points, tested with a Delaunay triangulation of the hull vertices (`scipy.spatial`). In one dimension this is the design’s min–max interval. A design that lies in a lower-dimensional flat, including mixture components, is tested in that flat; a point off the flat is outside the hull. If the hull cannot be computed, the status is `indeterminate`. A bounding box is not used as a substitute, and an indeterminate point is not `confidently_robust`.
+2. Nearest-neighbor distance compared with \(1.25\) times the median nearest-neighbor spacing of the design. The distance from a point to itself is excluded at every design size. A point inside the hull but farther than that cut is labeled `edge`.
+3. Block-averaged prediction leverage \(h(x) = z(x)^\top C_{11} z(x)\) compared with \(1.05\) times the maximum of that same leverage on the design points. \(C_{11}\) is the covariance block of the coefficients that omit the block columns. A larger value is labeled `extrapolation`.
 
-Points outside the hull, or with high leverage, are `extrapolation` and are excluded from `confidently_robust`.
+Points outside the hull, or with high leverage, are `extrapolation` and are excluded from `confidently_robust`. `indeterminate` is a different status: the hull was not established, which is not a claim that the point lies outside it. An indeterminate point is excluded from `confidently_robust` as well. An `edge` point stays inside that mask.
 
 **Reference status.** Convex-hull membership and leverage are standard geometric and linear-model summaries. The factors \(1.25\) and \(1.05\), and the use of the median nearest-neighbor spacing, are **software rules** without a recorded primary citation. Box–Behnken corners are expected to fall outside the hull. The code warns about that. It does not invent a special Box–Behnken formula.
 
@@ -164,9 +164,9 @@ The critical value is the Student \(t\) quantile
 t = F^{-1}_{t_\nu}\!\left(\tfrac{1}{2} + \tfrac{\mathrm{level}}{2}\right),
 \]
 
-with the default level \(0.95\). The mean interval and the prediction interval are formed on the estimation scale and then passed through the inverse transform. If the inverse reverses order, the stored endpoints are swapped so that “low” is the smaller original-scale number.
+with the default level \(0.95\). The mean interval and the prediction interval are formed on the estimation scale and then passed through the inverse transform. If the inverse reverses order, the stored endpoints are swapped so that “low” is the smaller original-scale number. A square-root interval is withheld when its estimation-scale lower bound is below zero; a lower bound of exactly zero stays valid. A reciprocal interval is withheld when it contains or touches zero. Withheld limits are NaN. The point prediction is unchanged.
 
-**Eligibility.** A prediction interval may be computed numerically and still be ineligible for acceptance. `assess_prediction_interval_eligibility` requires all of: reliability `reliable`, \(\nu > 0\), not an exact fit, and a finite positive \(s^2\). Conservative acceptance uses only eligible intervals.
+**Eligibility.** A prediction interval may be computed numerically and still be ineligible for acceptance. `assess_prediction_interval_eligibility` requires all of: reliability `reliable`, residual degrees of freedom greater than zero, not an exact fit, and a finite positive \(s^2\). `reliable` means the finite gates below were passed. It does not mean that normality, independence, lack of fit, or homoscedasticity was tested when the corresponding statistic is missing. The eligible interval is a single-point Student \(t\) interval on the estimation scale. Conservative acceptance uses only eligible intervals.
 
 **Reliability classifier** (`assess_fit_reliability`), in this order, with \(\alpha\) equal to the fit’s \(\alpha\) (default 0.05). These cutoffs are **software rules**. They are not a published model-selection theorem.
 
@@ -174,14 +174,20 @@ Unreliable if any of:
 
 1. \(\nu < 0\)
 2. \(\nu = 0\) and the fit is not an exact fit
-3. overall model \(p \ge \alpha\), unless the fit is exact
-4. \(R^2_{\mathrm{pred}} < 0\)
+3. overall model \(p \ge \alpha\), when that p-value is finite
+4. \(R^2_{\mathrm{pred}} < 0\), when predicted \(R^2\) is finite
 5. \(0 \le R^2_{\mathrm{pred}} < 0.30\)
 6. \(R^2_{\mathrm{adj}} - R^2_{\mathrm{pred}} > 0.20\) and \(R^2_{\mathrm{pred}} < 0.50\)
 
-An exact fit returns `reliable` with a note that intervals are unavailable. That path is for the mean map only.
+The Analysis warning uses this same gap conjunction. A gap above 0.20 does not by itself change the reliability label when predicted \(R^2\) is at least 0.50.
 
-Otherwise marginal if any of: lack-of-fit \(p < \alpha\), Breusch–Pagan/Koenker \(p < \alpha\), or \(R^2_{\mathrm{pred}} < 0.70\). Else `reliable`.
+An exact fit (residual degrees of freedom still positive and residuals at round-off) returns `exact_fit`. The mean prediction stays available for exploratory display. That status is excluded from definitive robustness, and prediction intervals stay ineligible. Residual degrees of freedom of zero are `unreliable`, not an exact fit.
+
+Otherwise marginal if any of: lack-of-fit \(p < \alpha\), Breusch–Pagan/Koenker \(p < \alpha\), or \(R^2_{\mathrm{pred}} < 0.70\), when the statistic is finite. Else `reliable`.
+
+Model p, predicted \(R^2\), lack of fit, and the variance test are each recorded as `passed`, `failed`, or `not_assessed`. A missing statistic is `not_assessed`. It is not described as passed, and a missing statistic does not by itself change the reliability label. A positive lack-of-fit sum of squares with a zero pure-error mean square is a failed lack-of-fit test. Both sums of squares equal to zero do not produce a passed lack-of-fit result.
+
+Predicted \(R^2\) is leave-one-out PRESS on the estimation scale. The hat diagonal belongs to the full fitted row, including its block. With a transform, the score is on the transformed response. It is not the squared error of the inverse-transformed, block-averaged design-space prediction. The PRESS formula is unchanged.
 
 Cook’s distance, the Shapiro–Wilk test, and VIF are not inputs to this classifier. They remain available in Analysis. `docs/SCIENTIFIC_AUDIT.md` already marks the VIF \(> 10\) and Cook \(> 1\) warnings as heuristics whose citations are incomplete.
 
@@ -196,10 +202,10 @@ Cook’s distance, the Shapiro–Wilk test, and VIF are not inputs to this class
 | OLS mean | Linearity of the chosen terms, independent homoscedastic errors on the estimation scale | Fits anyway; lack of fit and Breusch–Pagan can mark the model marginal |
 | Inverse-transform prediction | The reported number is a median under a monotone transform | Does not switch acceptance to the smearing mean |
 | AND of criteria | Every active limit is a real requirement | A blank or inactive row is not a requirement |
-| Grid fraction | The grid represents the region the user cares about | The fraction is only the share of nodes |
-| OFAT interval | Other factors stay at \(x_0\); the grid is fine enough | Does not claim a rectangle or a ball |
+| Grid fraction | The grid represents the region the user cares about | The fraction is only the share of nodes. The criteria-only share does not confirm experimental support. The supported share uses `confidently_robust` |
+| OFAT interval | Other factors stay at \(x_0\); the grid is fine enough | Does not claim a rectangle or a ball. The default (`strict=False`) accepts nodes by response criteria and does not confirm experimental support |
 | Conservative interval | A marginal \(t\) interval is the uncertainty the user wants; responses are treated separately | No joint region |
-| Hull / leverage | The experimental design’s convex hull is the region where prediction is supported | Box–Behnken corners are outside that hull by construction |
+| Hull / leverage | The experimental design’s convex hull is the region where prediction is supported | Box–Behnken corners are outside that hull by construction. A hull that cannot be computed is `indeterminate`, a separate status from `extrapolation` |
 | Definitive mask | `reliable` is a sufficient gate for a robustness claim | The thresholds are not externally validated; significant lack of fit blocks the claim even when \(R^2_{\mathrm{pred}}\) is high |
 
 Known numerical detail, left unchanged: point acceptance uses \(\tau\), and interval acceptance does not. Changing that would be a statistical change and needs a separate, justified edit.

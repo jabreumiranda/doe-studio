@@ -65,7 +65,9 @@ def interpret(fit: FitResult, bc: dict | None = None) -> list[tuple[str, str]]:
     lof_key = "  Falta de ajuste"
     if lof_key in rows.index:
         pl = rows.loc[lof_key, "p-valor"]
-        if pl < a:
+        if not np.isfinite(pl):
+            out.append(("info", ("Lack of fit was not assessed. A missing p-value is not a passed test.")))
+        elif pl < a:
             out.append(("warning", (f"**Significant lack of fit** (p = {_p(pl)}): the gap between the model and the point means is "
                 "larger than the replicate error. Try a higher-order model, a transform, or check outliers.")))
         else:

@@ -45,6 +45,23 @@ TRANSFORMS = {
 }
 
 
+def _inverse_interval_ok(transform: str, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
+    """True where the inverse is a valid original-scale interval on the closed interval [lo, hi].
+
+    lo and hi are estimation-scale endpoints with lo <= hi. Identity, ln, and log10 are
+    valid on the whole real line. A square-root interval is valid only when its lower
+    bound is at least zero; exactly zero stays valid, and any negative lower bound does not.
+    1/z is discontinuous at zero, so an interval that contains or touches zero is invalid.
+    """
+    lo = np.asarray(lo, float)
+    hi = np.asarray(hi, float)
+    if transform == "raiz(y)":
+        return lo >= 0.0
+    if transform == "1/y":
+        return ~((lo <= 0.0) & (hi >= 0.0))
+    return np.ones(lo.shape, dtype=bool)
+
+
 def coded_data(df: pd.DataFrame, factors: list[Factor]) -> np.ndarray:
     return frame_to_coded(df, factors)
 
@@ -284,11 +301,18 @@ class FitResult:
 
     def intervals(self, Xc: np.ndarray, level: float = 0.95) -> pd.DataFrame:
         """Previsto = predict() (median if transformed); IC = interval for that same estimand (inv of the interval
-        for x'beta); IP = prediction interval for one new observation, valid on the original scale."""
+        for x'beta); IP = prediction interval for one new observation, valid on the original scale.
+
+        Limits are NaN when that inverse is not a valid original-scale interval: a square-root
+        interval whose estimation-scale lower bound is below zero, or a reciprocal interval that
+        contains or touches zero. A square-root lower bound of exactly zero stays valid. The point
+        prediction is unchanged.
+        """
         X = self.design_matrix(Xc)
         mean_t = X @ self.beta[: self.n_pred]
         inv = TRANSFORMS[self.transform][1]
-        out = pd.DataFrame({"Previsto": inv(mean_t)})
+        with np.errstate(all="ignore"):
+            out = pd.DataFrame({"Previsto": inv(mean_t)})
         if self.df_resid > 0 and self.exact_fit:
             for lab in ("IC", "IP"):
                 out[f"{lab} {level:.0%} inf"] = np.nan
@@ -298,9 +322,14 @@ class FitResult:
             var_fit = np.einsum("ij,jk,ik->i", X, V, X) * self.mse
             tc = stats.t.ppf(0.5 + level / 2, self.df_resid)
             for lab, se in (("IC", np.sqrt(var_fit)), ("IP", np.sqrt(var_fit + self.mse))):
-                a, b = inv(mean_t - tc * se), inv(mean_t + tc * se)
-                out[f"{lab} {level:.0%} inf"] = np.minimum(a, b)
-                out[f"{lab} {level:.0%} sup"] = np.maximum(a, b)
+                left = mean_t - tc * se
+                right = mean_t + tc * se
+                valid = _inverse_interval_ok(self.transform, np.minimum(left, right), np.maximum(left, right))
+                with np.errstate(all="ignore"):
+                    a, b = inv(left), inv(right)
+                finite = valid & np.isfinite(a) & np.isfinite(b)
+                out[f"{lab} {level:.0%} inf"] = np.where(finite, np.minimum(a, b), np.nan)
+                out[f"{lab} {level:.0%} sup"] = np.where(finite, np.maximum(a, b), np.nan)
         return out
 
     def equation_coded(self) -> str:
@@ -547,8 +576,16 @@ def fit_model(
     rows.append({"Fonte": "Resíduo", "SQ": sse, "GL": df_res, "QM": mse, "F": np.nan, "p-valor": np.nan})
     if df_pe > 0 and df_lof > 0:
         ms_pe = ss_pe / df_pe
-        F_lof, p_lof = f_test(sse - ss_pe, df_lof, ms_pe, df_pe)
-        rows.append({"Fonte": "  Falta de ajuste", "SQ": sse - ss_pe, "GL": df_lof, "QM": (sse - ss_pe) / df_lof,
+        ss_lof_val = sse - ss_pe
+        if exact_fit or ss_lof_val <= 0:
+            # No residual evidence. A missing p-value is not a passed lack-of-fit test.
+            F_lof, p_lof = np.nan, np.nan
+        elif ms_pe > 0:
+            F_lof, p_lof = f_test(ss_lof_val, df_lof, ms_pe, df_pe)
+        else:
+            # Identical replicates and a positive lack-of-fit sum of squares: the F ratio is infinite.
+            F_lof, p_lof = np.inf, 0.0
+        rows.append({"Fonte": "  Falta de ajuste", "SQ": ss_lof_val, "GL": df_lof, "QM": ss_lof_val / df_lof,
                      "F": F_lof, "p-valor": p_lof})
         rows.append({"Fonte": "  Erro puro", "SQ": ss_pe, "GL": df_pe, "QM": ms_pe, "F": np.nan, "p-valor": np.nan})
     rows.append({"Fonte": "Total (corrigido)", "SQ": sst, "GL": n - 1, "QM": np.nan, "F": np.nan, "p-valor": np.nan})
@@ -590,6 +627,9 @@ def fit_model(
     denom = ss_model + sse
     r2 = ss_model / denom if denom > 0 else np.nan
     r2adj = 1 - (sse / df_res) / (denom / (df_model + df_res)) if df_res > 0 and denom > 0 else np.nan
+    # PRESS is leave-one-out error on the estimation scale for the full fitted row,
+    # including block columns. It is not the error of the inverse-transformed,
+    # block-averaged design-space prediction. The formula is the ordinary e/(1-h) sum.
     if np.all(lev < 1 - 1e-8):
         press = float(np.sum((resid / (1 - lev)) ** 2))
         r2pred = 1 - press / denom if denom > 0 else np.nan
@@ -627,8 +667,9 @@ def fit_model(
         p_lof = lof["p-valor"].iloc[0]
         warns.append((f"Significant lack of fit (p = {p_lof:.4f}): the model may not describe the curvature "
                        "well. Try a higher-order model or a transform."))
-    if np.isfinite(r2pred) and np.isfinite(r2adj) and r2adj - r2pred > 0.2:
-        warns.append(("Predicted R² is more than 0.2 below adjusted R²: possibly too many terms or outliers."))
+    if (np.isfinite(r2pred) and np.isfinite(r2adj)
+            and (r2adj - r2pred) > 0.20 and r2pred < 0.50):
+        warns.append(("Predicted R² is more than 0.20 below adjusted R² and predicted R² is below 0.50."))
     if np.isfinite(r2pred) and r2pred < 0:
         warns.append(("Negative predicted R²: the overall mean predicts better than the model."))
     if np.isfinite(adeq) and adeq < 4:

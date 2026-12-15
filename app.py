@@ -3068,7 +3068,7 @@ def _render_manual_candidate_evaluation(
     show_table(pd.DataFrame(rows))
 
     bad_rel = [n for n, r in result.reliability.items()
-               if r in (rob.MARGINAL, rob.UNRELIABLE)]
+               if r in (rob.MARGINAL, rob.UNRELIABLE, rob.EXACT_FIT)]
     if bad_rel:
         st.warning(("Model reliability — treat as exploratory when not 'reliable': ")
             + ", ".join(f"{n} ({result.reliability[n]})" for n in bad_rel))
@@ -3380,17 +3380,18 @@ def render_robustness() -> None:
         avail = rob.classify_models(fits, criteria)
         not_definitive = [a for a in avail.values() if not a.design_space_ok]
         if not_definitive:
-            st.warning(("Active criteria without a **reliable** model (marginal or unreliable): ")
+            st.warning(("Active criteria without a **reliable** model (marginal, exact fit, or unreliable): ")
                 + ", ".join(f"{a.response} [{a.reliability}]" for a in not_definitive))
             st.caption(("A **definitive** Design Space robustness claim requires every mandatory criterion "
-                "to have a reliable model. Marginal models are exploratory only; unreliable models "
+                "to have a reliable model. Marginal and exact-fit models are exploratory only; unreliable models "
                 "are excluded from prediction-based acceptance. IP ok requires a reliable model."))
         st.markdown("**" + ("Model diagnostic status") + "**")
         show_table(rob.model_status_table(fits, criteria))
         for a in avail.values():
             label = {"reliable": ("reliable"),
                      "marginal": ("marginal"),
-                     "unreliable": ("unreliable")}.get(a.reliability, a.reliability)
+                     "unreliable": ("unreliable"),
+                     "exact_fit": ("exact fit")}.get(a.reliability, a.reliability)
             st.caption(f"• {a.response}: **{label}**"
                        + (f" — {'; '.join(a.reliability_reasons)}" if a.reliability_reasons else ""))
             for w in a.warnings:
@@ -3443,6 +3444,8 @@ def render_robustness() -> None:
                         len(rob.active_complete_criteria(criteria)))
             st.warning(("The percentage above describes the evaluated numerical grid. Do not interpret it as "
                 "a probability that the method is robust in practice."))
+            st.caption(("“Criteria only” counts points whose predictions meet the response limits. "
+                        "It does not confirm experimental support."))
             fail_df = rob.failure_attribution(result, criteria)
             if len(fail_df):
                 st.markdown("**" + ("Failures per response (predicted-mean mode)") + "**")
@@ -3589,9 +3592,10 @@ def render_robustness() -> None:
                         sup = rob.assess_design_support(
                             factors, design_Xc, X, next(iter(fits.values())),
                             design_kind=getattr(ss.design_info, "kind", None) if ss.design_info else None)
-                        out = np.zeros(len(X))
-                        out[sup.flag == rob.SUPPORT_EDGE] = 0.5
-                        out[sup.flag == rob.SUPPORT_OK] = 1.0
+                        out = np.full(len(X), pl.SUPPORT_Z_EXTRAP)
+                        out[sup.flag == rob.SUPPORT_INDETERMINATE] = pl.SUPPORT_Z_INDETERMINATE
+                        out[sup.flag == rob.SUPPORT_EDGE] = pl.SUPPORT_Z_EDGE
+                        out[sup.flag == rob.SUPPORT_OK] = pl.SUPPORT_Z_OK
                         return out
 
                     fig = pl.support_contour(
@@ -3643,7 +3647,8 @@ def render_robustness() -> None:
             st.markdown("**" + ("Allowed variation per factor (others fixed at nominal)") + "**")
             show_table(ss["_robust_bound_df"])
             st.caption(("Δ− / Δ+ = how far the factor can decrease/increase from nominal without failing "
-                "predicted criteria. Criteria with an unreliable model are left out of the AND."))
+                "predicted criteria. This default checks response criteria and does not confirm "
+                "experimental support. Criteria with an unreliable model are left out of the AND."))
 
     with t_conf:
         _plan_section(
@@ -3762,6 +3767,8 @@ def render_robustness() -> None:
         lines.append((f"Mode: {result.mode_used}; levels/factor≈{result.n_levels_used}; points={result.n_points}. "
             "Simultaneous acceptance = all active criteria. "
             "Support via convex hull / distance / leverage. "
+            "Indeterminate support is a separate status from extrapolation. "
+            "The criteria-only percentage evaluates response criteria and does not confirm experimental support. "
             "Block-averaged predictions. "
             "Acceptable fraction is NOT a robustness probability. "
             "Overall desirability was NOT used as a surrogate."))

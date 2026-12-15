@@ -25,6 +25,10 @@ register({
     "N termos": "Terms",
     "p modelo": "Model p-value",
     "p falta de ajuste": "Lack-of-fit p-value",
+    "Avaliação p modelo": "Model p assessment",
+    "Avaliação R² predito": "Predicted R² assessment",
+    "Avaliação falta de ajuste": "Lack-of-fit assessment",
+    "Avaliação variância": "Variance assessment",
     "IP ok": "PI ok",
     "Falhas": "Failures",
     "% falhas": "% failures",
@@ -63,11 +67,24 @@ CONSERVATIVE_MODE = "conservative"
 SUPPORT_OK = "supported"
 SUPPORT_EDGE = "edge"
 SUPPORT_EXTRAP = "extrapolation"
+# Hull could not be computed. Not the same claim as "outside the hull".
+SUPPORT_INDETERMINATE = "indeterminate"
 
 # Model reliability for design-space use (not the same as ANOVA significance alone).
 RELIABLE = "reliable"
 MARGINAL = "marginal"
 UNRELIABLE = "unreliable"
+# Interpolating surface. Exploratory mean predictions only; not a definitive claim.
+EXACT_FIT = "exact_fit"
+
+# Per-check record. A missing statistic is not_assessed and is not a pass.
+ASSESS_PASSED = "passed"
+ASSESS_FAILED = "failed"
+ASSESS_NOT_ASSESSED = "not_assessed"
+CHECK_MODEL_P = "model_p"
+CHECK_PREDICTED_R2 = "predicted_r2"
+CHECK_LACK_OF_FIT = "lack_of_fit"
+CHECK_VARIANCE = "variance"
 
 # Per-criterion acceptance labels at a point / on the grid.
 STATUS_ACCEPTABLE = "acceptable"
@@ -262,6 +279,7 @@ class ModelAvailability:
     warnings: list[str] = field(default_factory=list)
     reliability: str = UNRELIABLE
     reliability_reasons: list[str] = field(default_factory=list)
+    assessments: dict[str, str] = field(default_factory=dict)
 
     @property
     def design_space_ok(self) -> bool:
@@ -270,8 +288,8 @@ class ModelAvailability:
 
     @property
     def exploratory_ok(self) -> bool:
-        """Exploratory maps/tables: RELIABLE or MARGINAL (never UNRELIABLE)."""
-        return self.available and self.reliability in (RELIABLE, MARGINAL)
+        """Exploratory maps/tables: RELIABLE, MARGINAL, or EXACT_FIT (never UNRELIABLE)."""
+        return self.available and self.reliability in (RELIABLE, MARGINAL, EXACT_FIT)
 
 
 def _anova_p(fit: FitResult, fonte: str) -> float:
@@ -301,7 +319,15 @@ def assess_fit_reliability(fit: FitResult) -> tuple[str, list[str]]:
       8. Breusch–Pagan/Koenker p < alpha
       9. R²pred < _R2PRED_STRONG (0.70)
 
-    Else RELIABLE (including exact_fit on training data — mean maps only).
+    Else RELIABLE.
+
+    An exact fit returns EXACT_FIT before those gates. Point predictions remain
+    available for exploration. The status is not definitive, and prediction
+    intervals stay ineligible.
+
+    A missing model p-value, predicted R², lack-of-fit p-value, or variance
+    p-value does not by itself change this label. assess_check_status records
+    that check as not_assessed.
 
     Not currently used in this classifier (reported elsewhere / recommended later):
       Cook's distance, normality tests, VIF, residual plots.
@@ -319,8 +345,8 @@ def assess_fit_reliability(fit: FitResult) -> tuple[str, list[str]]:
         return UNRELIABLE, [("Negative residual df (overspecified model).")]
 
     if fit.exact_fit:
-        # Deterministic surface on the training data — OK for mean-mode maps; not for PI.
-        return RELIABLE, [("Exact fit on the training data (intervals unavailable).")]
+        # Deterministic surface on the training data. Mean maps stay exploratory.
+        return EXACT_FIT, [("Exact fit on the training data (intervals unavailable; not a definitive claim).")]
 
     if fit.df_resid == 0:
         return UNRELIABLE, [("No residual degrees of freedom to validate the model.")]
@@ -349,17 +375,53 @@ def assess_fit_reliability(fit: FitResult) -> tuple[str, list[str]]:
     return RELIABLE, []
 
 
+def _assess_one(value: float, *, failed: bool) -> str:
+    """passed or failed when value is finite; not_assessed when it was not computed."""
+    if not np.isfinite(value):
+        return ASSESS_NOT_ASSESSED
+    return ASSESS_FAILED if failed else ASSESS_PASSED
+
+
+def assess_check_status(fit: FitResult) -> dict[str, str]:
+    """Passed, failed, or not assessed for the four reliability checks.
+
+    This record does not change assess_fit_reliability. A missing statistic is
+    not_assessed and is not described as passed.
+    """
+    alpha = float(fit.alpha)
+    st = fit.stats or {}
+    r2adj = float(st.get("R² ajustado", np.nan))
+    r2pred = float(st.get("R² predito", np.nan))
+    p_model = _anova_p(fit, "Modelo")
+    p_lof = _anova_p(fit, "  Falta de ajuste")
+    bp = float(st.get("Breusch-Pagan (p)", np.nan))
+    r2_failed = r2pred < _R2PRED_STRONG or (
+        np.isfinite(r2adj) and (r2adj - r2pred) > _R2_GAP_WARN and r2pred < 0.50
+    )
+    return {
+        CHECK_MODEL_P: _assess_one(p_model, failed=p_model >= alpha),
+        CHECK_PREDICTED_R2: _assess_one(r2pred, failed=r2_failed),
+        CHECK_LACK_OF_FIT: _assess_one(p_lof, failed=p_lof < alpha),
+        CHECK_VARIANCE: _assess_one(bp, failed=bp < alpha),
+    }
+
+
 def assess_prediction_interval_eligibility(
     fit: FitResult,
     reliability: str | None = None,
 ) -> tuple[bool, list[str]]:
-    """Whether a prediction interval is statistically eligible (not merely computable).
+    """Whether a prediction interval is eligible for conservative acceptance.
 
     Requires ALL of:
-      - reliability == RELIABLE (no significant LoF, no BP heteroscedasticity, strong R²pred)
+      - reliability == RELIABLE
       - df_resid > 0
       - not exact_fit
       - finite positive residual MSE
+
+    RELIABLE means the finite classifier gates were passed. A check recorded as
+    not_assessed was not run; this function does not treat that as proof that
+    normality, independence, lack of fit, or homoscedasticity was established.
+    The interval itself is a single-point Student-t interval on the estimation scale.
 
     A numerical interval from FitResult.intervals() can still be computed when this
     returns False; IP ok must stay False in that case.
@@ -395,6 +457,7 @@ def classify_models(
             continue
         warns = list(fit.warnings or [])
         reliability, rel_reasons = assess_fit_reliability(fit)
+        checks = assess_check_status(fit)
         intervals_ok, ip_reasons = assess_prediction_interval_eligibility(fit, reliability)
         for r in ip_reasons:
             if r not in warns:
@@ -406,16 +469,18 @@ def classify_models(
         for r in rel_reasons:
             if r not in warns:
                 warns.append(r)
-        # available = may appear in exploratory analysis (reliable or marginal)
-        available = reliability in (RELIABLE, MARGINAL)
+        # available = may appear in exploratory analysis (reliable, marginal, or exact fit)
+        available = reliability in (RELIABLE, MARGINAL, EXACT_FIT)
         reason = ""
         if reliability == UNRELIABLE:
             reason = ("Model not reliable for prediction-based acceptance: ") + "; ".join(rel_reasons)
         elif reliability == MARGINAL:
             reason = ("Marginal model: useful for exploration, insufficient for definitive robustness. ") + "; ".join(rel_reasons)
+        elif reliability == EXACT_FIT:
+            reason = ("Exact fit: mean predictions are exploratory only. Definitive robustness and prediction intervals are not available.")
         out[c.response] = ModelAvailability(
             c.response, available, reason, intervals_ok=intervals_ok, warnings=warns,
-            reliability=reliability, reliability_reasons=rel_reasons)
+            reliability=reliability, reliability_reasons=rel_reasons, assessments=checks)
     return out
 
 
@@ -430,7 +495,7 @@ def usable_fits(
     """Return fits for Design Space work plus the full availability report.
 
     - require_reliable=True, allow_marginal=False (default): definitive claim → RELIABLE only.
-    - allow_marginal=True: exploratory maps may include MARGINAL models.
+    - allow_marginal=True: exploratory maps may include MARGINAL and EXACT_FIT models.
     - Unreliable models are never returned.
     - require_intervals=True: also requires intervals_ok (RELIABLE + valid MSE/df).
     """
@@ -468,10 +533,10 @@ def model_status_table(
             rel, reasons = assess_fit_reliability(fit)
             ip_ok, _ = assess_prediction_interval_eligibility(fit, rel)
             report[name] = ModelAvailability(
-                name, rel in (RELIABLE, MARGINAL), "",
+                name, rel in (RELIABLE, MARGINAL, EXACT_FIT), "",
                 intervals_ok=ip_ok,
                 warnings=list(fit.warnings or []), reliability=rel,
-                reliability_reasons=reasons)
+                reliability_reasons=reasons, assessments=assess_check_status(fit))
     rows = []
     for name, info in report.items():
         fit = fits.get(name)
@@ -492,6 +557,10 @@ def model_status_table(
             "p modelo": _anova_p(fit, "Modelo") if fit is not None else np.nan,
             "p falta de ajuste": _anova_p(fit, "  Falta de ajuste") if fit is not None else np.nan,
             "Breusch-Pagan (p)": st.get("Breusch-Pagan (p)", np.nan),
+            "Avaliação p modelo": info.assessments.get(CHECK_MODEL_P, ASSESS_NOT_ASSESSED),
+            "Avaliação R² predito": info.assessments.get(CHECK_PREDICTED_R2, ASSESS_NOT_ASSESSED),
+            "Avaliação falta de ajuste": info.assessments.get(CHECK_LACK_OF_FIT, ASSESS_NOT_ASSESSED),
+            "Avaliação variância": info.assessments.get(CHECK_VARIANCE, ASSESS_NOT_ASSESSED),
             "IP ok": info.intervals_ok,
         })
     return pd.DataFrame(rows)
@@ -670,7 +739,7 @@ class DesignSupport:
     """Indicators of experimental support for candidate coded points."""
 
     flag: np.ndarray          # SUPPORT_* per point
-    in_hull: np.ndarray       # inside convex hull of design (numeric subspace)
+    in_hull: np.ndarray       # inside the convex hull. False when outside, and also when membership was not established (flag indeterminate)
     nn_distance: np.ndarray   # distance to nearest design point (numeric coded)
     leverage: np.ndarray      # prediction leverage h(x) using first available model
     max_train_leverage: float
@@ -681,33 +750,58 @@ def _numeric_idx(factors: list[Factor]) -> list[int]:
     return [i for i, f in enumerate(factors) if not f.is_categorical]
 
 
-def _convex_hull_mask(train: np.ndarray, query: np.ndarray) -> tuple[np.ndarray, str]:
-    """Return which query points lie in the convex hull of training points (numeric space)."""
+def _convex_hull_mask(train: np.ndarray, query: np.ndarray) -> tuple[np.ndarray, str, bool]:
+    """Return hull membership, a note, and whether the hull was actually established.
+
+    A flat design (mixture components, or any collinear set) is tested in its affine span.
+    Points off that flat are outside the hull. A bounding box is never used as a substitute.
+    The third value is False when membership could not be decided.
+    """
     n_q = len(query)
+    none = np.zeros(n_q, dtype=bool)
     if train.size == 0 or query.size == 0:
-        return np.zeros(n_q, dtype=bool), "no points"
-    d = train.shape[1]
+        return none, "no points", False
+    d = int(train.shape[1])
     if d == 0:
-        return np.ones(n_q, dtype=bool), "no numeric factors"
+        return np.ones(n_q, dtype=bool), "no numeric factors", True
     if d == 1:
         lo, hi = float(train.min()), float(train.max())
-        return ((query[:, 0] >= lo - 1e-9) & (query[:, 0] <= hi + 1e-9)), "1D interval"
-    # Need at least d+1 points for a full-dimensional hull.
-    if len(train) < d + 1:
-        # Fall back to axis-aligned bounding box of the design.
-        lo, hi = train.min(axis=0), train.max(axis=0)
-        inside = np.all((query >= lo - 1e-9) & (query <= hi + 1e-9), axis=1)
-        return inside, "bounding box (insufficient points for hull)"
+        inside = (query[:, 0] >= lo - 1e-9) & (query[:, 0] <= hi + 1e-9)
+        return inside, "1D interval", True
+
+    origin = train.mean(axis=0)
+    try:
+        _u, s, vt = np.linalg.svd(train - origin, full_matrices=False)
+    except np.linalg.LinAlgError:
+        return none, "convex hull indeterminate (decomposition failed)", False
+    smax = float(s[0]) if s.size else 0.0
+    if smax == 0.0:
+        dist = np.linalg.norm(query - origin, axis=1)
+        return dist <= 1e-8, "convex hull (single point)", True
+    rank = int(np.sum(s > smax * 1e-8))
+    if rank < d:
+        # The ambient ConvexHull is not reliable for a flat point set. Test the span instead,
+        # and reject queries that do not lie in that flat.
+        basis = vt[:rank]
+        train_r = (train - origin) @ basis.T
+        query_r = (query - origin) @ basis.T
+        recon = query_r @ basis + origin
+        span = float(np.max(np.ptp(train, axis=0))) if train.size else 1.0
+        tol = 1e-8 * max(span, 1.0)
+        on_flat = np.linalg.norm(query - recon, axis=1) <= tol
+        sub_inside, sub_note, sub_ok = _convex_hull_mask(train_r, query_r)
+        if not sub_ok:
+            return none, "convex hull indeterminate (hull failed)", False
+        return on_flat & sub_inside, f"affine hull (dimension {rank}; {sub_note})", True
+
     try:
         from scipy.spatial import ConvexHull, Delaunay
-        # Delaunay of hull vertices is the robust in-hull test.
+        # Delaunay of hull vertices is the in-hull test used for a full-dimensional design.
         hull = ConvexHull(train, qhull_options="QJ")
         delaunay = Delaunay(train[hull.vertices])
-        return delaunay.find_simplex(query) >= 0, "convex hull (Delaunay)"
+        return delaunay.find_simplex(query) >= 0, "convex hull (Delaunay)", True
     except Exception:  # noqa: BLE001
-        lo, hi = train.min(axis=0), train.max(axis=0)
-        inside = np.all((query >= lo - 1e-9) & (query <= hi + 1e-9), axis=1)
-        return inside, "bounding box (hull failed)"
+        return none, "convex hull indeterminate (hull failed)", False
 
 
 def nearest_distances(train: np.ndarray, query: np.ndarray) -> np.ndarray:
@@ -743,8 +837,10 @@ def assess_design_support(
 
     Uses convex hull of design points in numeric coded space, nearest-neighbour
     distance relative to the design's own spacing, and (when a fit is given)
-    prediction leverage vs max training leverage. Box–Behnken corners of the
-    hypercube typically fall outside the hull and are marked as extrapolation.
+    block-averaged prediction leverage versus the maximum of that same leverage
+    on the design. Box–Behnken corners of the hypercube typically fall outside
+    the hull and are marked as extrapolation. If the hull cannot be computed,
+    points are indeterminate and are not treated as inside a bounding box.
     """
     idx = _numeric_idx(factors)
     notes = []
@@ -757,23 +853,20 @@ def assess_design_support(
     query = np.asarray(query_Xc[:, idx], float)
     # Unique rows help Qhull when replicates exist.
     train_u = np.unique(np.round(train, 10), axis=0)
-    in_hull, hull_note = _convex_hull_mask(train_u, query)
+    in_hull, hull_note, hull_ok = _convex_hull_mask(train_u, query)
     notes.append(hull_note)
     if design_kind == "bbd":
         notes.append(("Box–Behnken: simultaneous extreme combinations are generally outside the experimental region."))
     nn = nearest_distances(train_u, query)
-    # Typical nearest-neighbour spacing among design points.
+    # Median nearest-neighbour spacing, self-distance excluded at every design size.
+    # The direct matrix is kept for up to 80 rows; larger designs use the same statistic in chunks.
     if len(train_u) >= 2:
-        nn_design = nearest_distances(train_u, train_u)
-        # Exclude self-distance 0: take second-smallest per point via partitioning.
-        # Approximate with median of positive distances between unique points.
-        # Pairwise sample for large designs:
         if len(train_u) <= 80:
             dmat = np.sqrt(((train_u[:, None, :] - train_u[None, :, :]) ** 2).sum(axis=2))
             np.fill_diagonal(dmat, np.inf)
             typical = float(np.median(dmat.min(axis=1)))
         else:
-            typical = float(np.median(nn_design[nn_design > 0])) if np.any(nn_design > 0) else 1.0
+            typical = _median_nn_excluding_self(train_u)
     else:
         typical = 1.0
     typical = max(typical, 1e-9)
@@ -784,16 +877,37 @@ def assess_design_support(
     max_h = 0.0
     if fit is not None and fit.df_resid >= 0:
         lev = prediction_leverage(fit, query_Xc)
-        max_h = float(np.nanmax(fit.leverage)) if len(fit.leverage) else float(np.nanmax(lev))
-        notes.append(("Prediction leverage compared to the fit maximum."))
+        train_lev = prediction_leverage(fit, design_Xc)
+        if np.any(np.isfinite(train_lev)):
+            max_h = float(np.nanmax(train_lev))
+        elif len(lev):
+            max_h = float(np.nanmax(lev))
+        notes.append(("Prediction leverage compared with the maximum block-averaged prediction leverage of the design."))
     high_lev = lev > max(max_h * 1.05, 1e-12) if max_h > 0 else np.zeros(n, bool)
 
     flag = np.full(n, SUPPORT_OK, dtype=object)
-    flag[~in_hull | high_lev] = SUPPORT_EXTRAP
-    edge = in_hull & far & ~high_lev
-    flag[edge] = SUPPORT_EDGE
+    if not hull_ok:
+        flag[:] = SUPPORT_INDETERMINATE
+    else:
+        flag[~in_hull | high_lev] = SUPPORT_EXTRAP
+        edge = in_hull & far & ~high_lev
+        flag[edge] = SUPPORT_EDGE
     return DesignSupport(flag=flag, in_hull=in_hull, nn_distance=nn, leverage=lev,
                          max_train_leverage=max_h, method_notes=notes)
+
+
+def _median_nn_excluding_self(train: np.ndarray) -> float:
+    """Median distance from each row to a different row. Self-matches are not neighbours."""
+    n = len(train)
+    mins = np.empty(n)
+    bs = 2000
+    for start in range(0, n, bs):
+        q = train[start:start + bs]
+        d2 = np.sum((q[:, None, :] - train[None, :, :]) ** 2, axis=2)
+        rows = np.arange(len(q))
+        d2[rows, start + rows] = np.inf
+        mins[start:start + bs] = np.sqrt(d2.min(axis=1))
+    return float(np.median(mins))
 
 
 # --------------------------------------------------------------------------- #
@@ -815,7 +929,7 @@ class DesignSpaceResult:
     support: DesignSupport
     mode_used: str
     overall: np.ndarray
-    confidently_robust: np.ndarray  # overall AND supported (not extrapolation)
+    confidently_robust: np.ndarray  # overall AND (supported or edge). Extrapolation and indeterminate are both excluded.
     unavailable: list[ModelAvailability]
     model_report: list[ModelAvailability] = field(default_factory=list)
     evaluable: bool = True
@@ -827,7 +941,11 @@ class DesignSpaceResult:
         return len(self.Xc)
 
     def acceptance_fraction(self, *, confident_only: bool = True) -> float:
-        """Fraction of evaluated grid points — NOT a probability of robustness."""
+        """Fraction of evaluated grid points — NOT a probability of robustness.
+
+        confident_only=True counts confidently_robust (criteria and experimental support).
+        confident_only=False counts overall: response criteria, without confirming support.
+        """
         if self.n_points == 0 or not self.evaluable:
             return float("nan")
         mask = self.confidently_robust if confident_only else self.overall
@@ -854,13 +972,13 @@ def evaluate_design_space(
 
     Definitive robustness (`evaluable` / `overall` / `confidently_robust`):
       every active mandatory criterion must have a RELIABLE model
-      (and intervals_ok in conservative mode). Marginal or unreliable
+      (and intervals_ok in conservative mode). Marginal, exact-fit, or unreliable
       mandatory models block any robust classification.
 
     Exploratory:
-      MARGINAL models still receive predictions and per-criterion
+      MARGINAL and EXACT_FIT models still receive predictions and per-criterion
       acceptable/unacceptable flags for inspection, but never make the
-      design space definitively robust.
+      design space definitively robust. Exact-fit prediction intervals stay ineligible.
 
     Unreliable models: status = not_evaluable; never used for acceptance.
     """
@@ -887,6 +1005,9 @@ def evaluate_design_space(
         if u.reliability == MARGINAL:
             notes.append((f"{u.response}: MARGINAL model — exploration allowed, definitive robustness blocked. "
                 f"{u.reason}"))
+        elif u.reliability == EXACT_FIT:
+            notes.append((f"{u.response}: EXACT FIT — mean predictions are exploratory only. "
+                "Definitive robustness and prediction intervals are not available."))
         elif require_pi and u.reliability == RELIABLE and not u.intervals_ok:
             notes.append((f"{u.response}: excluded from conservative mode (PI not eligible)."))
         else:
@@ -915,7 +1036,7 @@ def evaluate_design_space(
         if info is None or fit is None or info.reliability == UNRELIABLE or not info.available:
             status[c.response] = np.full(n, STATUS_NOT_EVALUABLE, dtype=object)
             continue
-        # RELIABLE or MARGINAL → exploratory predictions (mean mode always; PI only if eligible).
+        # RELIABLE, MARGINAL, or EXACT_FIT → exploratory predictions (mean mode always; PI only if eligible).
         exploratory_fits[c.response] = fit
         pred = fit.predict(Xc)
         predictions[c.response] = pred
@@ -968,7 +1089,9 @@ def evaluate_design_space(
     notes.extend(support.method_notes)
 
     overall = overall_cons if mode == CONSERVATIVE_MODE else overall_mean
-    confidently = overall & (support.flag != SUPPORT_EXTRAP) if evaluable else np.zeros(n, dtype=bool)
+    # Edge remains inside the mask. Extrapolation and an indeterminate hull do not.
+    on_support = (support.flag == SUPPORT_OK) | (support.flag == SUPPORT_EDGE)
+    confidently = overall & on_support if evaluable else np.zeros(n, dtype=bool)
     if not evaluable:
         overall = np.zeros(n, dtype=bool)
         confidently = np.zeros(n, dtype=bool)
@@ -1097,10 +1220,12 @@ def _ofat_ok_mask(res: "DesignSpaceResult", *, mode: str, strict: bool) -> np.nd
     """Point-wise OFAT acceptance mask.
 
     - ``strict=True`` (design-space gate): ``confidently_robust`` — needs RELIABLE models
-      and experimental support.
+      and experimental support (``supported`` or ``edge``). Extrapolation and indeterminate
+      are different statuses, and both fail this gate.
     - ``strict=False`` (method robustness around a nominal point): AND of mean/PI pass for
-      every criterion that produced predictions (RELIABLE or MARGINAL). Unreliable criteria
-      are omitted from the AND (they appear as not_evaluable in the report).
+      every criterion that produced predictions (RELIABLE, MARGINAL, or EXACT_FIT). This
+      checks response criteria and does not confirm experimental support. Unreliable
+      criteria are omitted from the AND (they appear as not_evaluable in the report).
     """
     n = res.n_points
     if strict:
@@ -1138,9 +1263,10 @@ def ofat_acceptance_interval(
     Conditional OFAT interval — not a universal independent range.
 
     Default ``strict=False`` matches analytical method robustness: start at the nominal
-    (e.g. optimized) method, vary one factor, keep predicted responses inside acceptance
-    criteria. Set ``strict=True`` to require the definitive design-space gate
-    (RELIABLE models + experimental support).
+    (e.g. optimized) method, vary one factor, and keep predicted responses inside acceptance
+    criteria. That default does not confirm experimental support. Set ``strict=True`` to
+    require the definitive design-space gate (RELIABLE models, and a support flag of
+    ``supported`` or ``edge``).
     """
     f = factors[factor_index]
     if f.is_categorical:
@@ -1261,11 +1387,12 @@ def confirmation_predictions(
 ) -> pd.DataFrame:
     """Predicted confirmation table for candidate conditions.
 
-    Mean mode judges the point prediction for reliable and marginal models.
+    Mean mode judges the point prediction for reliable, marginal, and exact-fit models.
+    An exact fit stays exploratory: it is not a definitive robustness claim.
     Conservative mode uses the same definitive gate as ``evaluate_design_space``:
     a pass requires reliability ``reliable`` and an eligible prediction interval
     (``assess_prediction_interval_eligibility``). A finite numerical interval from
-    a marginal model is reported for exploration and is not a definitive pass.
+    a marginal or exact-fit model is reported for exploration and is not a definitive pass.
     """
     Xc = np.atleast_2d(np.asarray(Xc, float))
     real = coded_to_frame(Xc, factors)
@@ -1303,7 +1430,7 @@ def confirmation_predictions(
                     status = ("Exploratory")
             else:
                 ok = evaluate_value(y, c)
-                status = ("OK") if rel in (RELIABLE, MARGINAL) else ("Unreliable")
+                status = ("OK") if rel in (RELIABLE, MARGINAL, EXACT_FIT) else ("Unreliable")
             rows.append({
                 **base,
                 "Resposta": c.response,

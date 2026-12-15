@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -109,7 +110,12 @@ def test_intervals_ci_vs_pi():
 
 
 def test_design_space_mean_mode_and_fraction_not_probability_metadata():
-    factors, df, Xc, fit, info = _fit_quadratic_plane()
+    factors = [ds.Factor("A", 0, 10), ds.Factor("B", 0, 10)]
+    df, info = ds.build_design("fullgen", factors, ["Y"], levels=[3, 3], randomize=False, seed=0)
+    Xc = an.coded_data(df, factors)
+    rng = np.random.default_rng(0)
+    y = 10 + 2 * Xc[:, 0] - Xc[:, 1] + rng.normal(0, 0.05, len(Xc))
+    fit = an.fit_model(Xc, y, candidate_terms(factors, "linear"), factors, "Y")
     fits = {"Y": fit}
     criteria = [rob.AcceptanceCriterion("Y", "min", low=9.0, active=True)]
     lo, hi = rob.experimental_bounds_coded(factors, Xc)
@@ -140,10 +146,12 @@ def test_bbd_corner_flagged_as_extrapolation():
 
 def test_extrapolation_not_confidently_robust():
     factors = [ds.Factor(n, 0, 10) for n in "ABC"]
-    df, info = ds.build_design("bbd", factors, ["Y"], center_points=3)
+    df, info = ds.build_design("bbd", factors, ["Y"], center_points=3, randomize=False, seed=0)
     Xc = an.coded_data(df, factors)
-    y = 10 + Xc[:, 0]
+    rng = np.random.default_rng(0)
+    y = 10 + Xc[:, 0] + rng.normal(0, 0.02, len(Xc))
     fit = an.fit_model(Xc, y, candidate_terms(factors, "linear"), factors, "Y")
+    assert rob.assess_fit_reliability(fit)[0] == rob.RELIABLE
     criteria = [rob.AcceptanceCriterion("Y", "min", low=0.0, active=True)]
     corner = np.array([[1.0, 1.0, 1.0]])
     res = rob.evaluate_design_space({"Y": fit}, criteria, corner, Xc, factors,
@@ -166,7 +174,7 @@ def test_missing_model_reported():
 def test_unreliable_model_blocks_design_space():
     """Negative R²pred / nonsignificant models must not silently define a robust region."""
     factors = [ds.Factor("A", 0, 10), ds.Factor("B", 0, 10)]
-    df, info = ds.build_design("fullgen", factors, ["Good", "Bad"], levels=[3, 3])
+    df, info = ds.build_design("fullgen", factors, ["Good", "Bad"], levels=[3, 3], randomize=False, seed=0)
     Xc = an.coded_data(df, factors)
     rng = np.random.default_rng(1)
     y_good = 10 + 2 * Xc[:, 0] - Xc[:, 1] + rng.normal(0, 0.05, len(Xc))
@@ -222,9 +230,13 @@ def test_marginal_mandatory_blocks_definitive_robust_claim():
 
 
 def test_reliable_only_criteria_still_evaluable():
-    """Exact/near-plane reliable fit can support a definitive Design Space claim."""
-    factors, df, Xc, fit, info = _fit_quadratic_plane()
-    # Exact plane is classified RELIABLE (exact_fit path).
+    """A reliable fit with residual noise can support a definitive Design Space claim."""
+    factors = [ds.Factor("A", 0, 10), ds.Factor("B", 0, 10)]
+    df, _ = ds.build_design("fullgen", factors, ["Y"], levels=[3, 3], randomize=False, seed=0)
+    Xc = an.coded_data(df, factors)
+    rng = np.random.default_rng(0)
+    y = 10 + 2 * Xc[:, 0] - Xc[:, 1] + rng.normal(0, 0.05, len(Xc))
+    fit = an.fit_model(Xc, y, candidate_terms(factors, "linear"), factors, "Y")
     assert rob.assess_fit_reliability(fit)[0] == rob.RELIABLE
     criteria = [rob.AcceptanceCriterion("Y", "min", low=9.0, active=True)]
     grid = rob.build_prediction_grid(factors, *rob.experimental_bounds_coded(factors, Xc), n_levels=5)
@@ -430,6 +442,425 @@ def test_clamp_prevents_extrapolation_bounds():
 def test_auto_levels_caps_grid():
     assert rob.auto_levels(5, 50, max_points=40_000) < 50
     assert rob.auto_levels(2, 20, max_points=40_000) == 20
+
+
+def _support_flag(train, query):
+    train = np.atleast_2d(np.asarray(train, float))
+    query = np.atleast_2d(np.asarray(query, float))
+    k = train.shape[1]
+    factors = [ds.Factor(f"X{i}", -100.0, 100.0) for i in range(k)]
+    sup = rob.assess_design_support(factors, train, query, fit=None)
+    return str(sup.flag[0]), bool(sup.in_hull[0]), " ".join(sup.method_notes)
+
+
+def test_nn_reference_excludes_self_above_80_points():
+    """Spacing-3 line: a gap midpoint is 1.5 from the design. The true cut is 3.75.
+    The old >80 branch used a reference of 1 and a cut of 1.25, so the midpoint was an edge.
+    """
+    for n in (40, 80, 81, 100):
+        train = np.arange(n, dtype=float) * 3.0
+        flag, inside, _notes = _support_flag(train.reshape(-1, 1), [[1.5]])
+        assert inside, n
+        assert flag == rob.SUPPORT_OK, (n, flag)
+
+    # Irregular 2D, n=100, spacing 0.2. Distance 0.6 is an edge under the true cut 0.25
+    # and was supported when the reference collapsed to 1.
+    c1 = np.array([(i * 0.2, j * 0.2) for i in range(7) for j in range(10)], float)
+    c2 = np.array([(10 + i * 0.2, 10 + j * 0.2) for i in range(5) for j in range(6)], float)
+    train = np.vstack([c1, c2])
+    a = np.array([1.2, 1.8])
+    direction = np.array([10.0, 10.0]) - a
+    query = a + 0.6 * direction / np.linalg.norm(direction)
+    flag, inside, _notes = _support_flag(train, query)
+    assert inside and flag == rob.SUPPORT_EDGE
+
+    # Coarse lattice, n=100, spacing 2. A cell center is 1.414 away: inside the true cut 2.5,
+    # and an edge under the collapsed cut 1.25. n=80 uses the unchanged matrix path.
+    grid100 = np.array([(2 * i, 2 * j) for i in range(10) for j in range(10)], float)
+    grid80 = np.array([(2 * i, 2 * j) for i in range(8) for j in range(10)], float)
+    for train in (grid100, grid80):
+        flag, inside, _notes = _support_flag(train, [[1.0, 1.0]])
+        assert inside and flag == rob.SUPPORT_OK, (len(train), flag)
+    # The large-design helper matches the self-excluded median, including a non-unit spacing.
+    med = rob._median_nn_excluding_self(grid100)
+    assert abs(med - 2.0) < 1e-12
+
+
+def test_hull_failure_is_indeterminate_not_a_bounding_box():
+    import scipy.spatial as spatial
+
+    factors = [ds.Factor(n, 0, 10) for n in "ABC"]
+    df, _info = ds.build_design("bbd", factors, ["Y"], center_points=3, randomize=False, seed=0)
+    Xc = an.coded_data(df, factors)
+    rng = np.random.default_rng(1)
+    y = 50 + 10 * Xc[:, 0] + rng.normal(0, 0.05, len(Xc))
+    fit = an.fit_model(Xc, y, candidate_terms(factors, "linear"), factors, "Y")
+    assert rob.assess_fit_reliability(fit)[0] == rob.RELIABLE
+    off = np.array([[0.8, 0.8, 0.8]])
+    corner = np.array([[-1.0, -1.0, -1.0]])
+    center = np.array([[0.0, 0.0, 0.0]])
+    normal = rob.assess_design_support(factors, Xc, np.vstack([center, off, corner]), fit, design_kind="bbd")
+    assert normal.flag[0] == rob.SUPPORT_OK
+    assert normal.flag[1] == rob.SUPPORT_EXTRAP and not bool(normal.in_hull[1])
+    assert normal.flag[2] == rob.SUPPORT_EXTRAP
+    assert "bounding box" not in " ".join(normal.method_notes)
+    assert "Delaunay" in normal.method_notes[0]
+
+    class BoomHull:
+        def __init__(self, *args, **kwargs):
+            raise RuntimeError("forced hull failure")
+
+    real = spatial.ConvexHull
+    spatial.ConvexHull = BoomHull
+    try:
+        failed = rob.assess_design_support(factors, Xc, off, fit, design_kind="bbd")
+        res = rob.evaluate_design_space(
+            {"Y": fit}, [rob.AcceptanceCriterion("Y", "min", low=-1000, active=True)],
+            off, Xc, factors, mode=rob.MEAN_MODE, design_kind="bbd")
+    finally:
+        spatial.ConvexHull = real
+    assert failed.flag[0] == rob.SUPPORT_INDETERMINATE
+    assert "indeterminate" in failed.method_notes[0]
+    assert "bounding box" not in " ".join(failed.method_notes)
+    assert bool(res.overall[0])
+    assert not bool(res.confidently_robust[0])
+
+    # 2-factor CCD: a point inside the square and outside the octagon stays extrapolation
+    # when the hull exists, and does not become confidently robust if the hull fails.
+    f2 = [ds.Factor("A", -1, 1), ds.Factor("B", -1, 1)]
+    df2, _info2 = ds.build_design("ccd", f2, ["Y"], center_points=1, ccd_type="CCC", randomize=False, seed=0)
+    X2 = an.coded_data(df2, f2)
+    alpha = float(np.max(np.abs(X2)))
+    fit2 = an.fit_model(
+        X2, 20 + 3 * X2[:, 0] - 2 * X2[:, 1] + rng.normal(0, 0.05, len(X2)),
+        candidate_terms(f2, "linear"), f2, "Y")
+    assert rob.assess_fit_reliability(fit2)[0] == rob.RELIABLE
+    p1 = np.array([alpha, 0.0])
+    p2 = np.array([1.0, 1.0])
+    mid = 0.5 * (p1 + p2)
+    outward = np.array([alpha, alpha]) - mid
+    outward = outward / np.linalg.norm(outward)
+    q = (mid + 0.08 * outward).reshape(1, 2)
+    ccd = rob.assess_design_support(f2, X2, q, fit2, design_kind="ccd")
+    assert ccd.flag[0] == rob.SUPPORT_EXTRAP and not bool(ccd.in_hull[0])
+    assert "Delaunay" in ccd.method_notes[0]
+    spatial.ConvexHull = BoomHull
+    try:
+        ccd_fail = rob.evaluate_design_space(
+            {"Y": fit2}, [rob.AcceptanceCriterion("Y", "min", low=-1000, active=True)],
+            q, X2, f2, mode=rob.MEAN_MODE, design_kind="ccd")
+    finally:
+        spatial.ConvexHull = real
+    assert ccd_fail.support.flag[0] == rob.SUPPORT_INDETERMINATE
+    assert bool(ccd_fail.overall[0]) and not bool(ccd_fail.confidently_robust[0])
+
+
+def test_mixture_hull_is_not_a_bounding_box():
+    from doe.mixture import candidates_for, extreme_vertices
+
+    factors = ds.mixture_factors(["A", "B", "C"], [0, 0, 0], [1, 1, 1], 1.0)
+    # Three vertices of {A+B+C=1, A<=B}. Too few for a 3D hull; the old box marked an infeasible blend as inside.
+    verts = np.array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.5, 0.5, 0.0]])
+    queries = np.array([
+        [0.2, 0.5, 0.3],   # on the simplex, inside the triangle
+        [0.4, 0.2, 0.4],   # on the simplex, A>B, outside the triangle, inside the box
+        [0.5, 0.5, 0.5],   # off the simplex, inside the box
+        [0.0, 1.0, 0.0],   # a vertex
+    ])
+    sup = rob.assess_design_support(factors, verts, queries, fit=None)
+    assert "bounding box" not in " ".join(sup.method_notes)
+    assert list(sup.in_hull.astype(bool)) == [True, False, False, True]
+    assert sup.flag[1] == rob.SUPPORT_EXTRAP
+    assert sup.flag[2] == rob.SUPPORT_EXTRAP
+
+    uv = extreme_vertices(np.zeros(3), np.array([0.6, 0.6, 0.6]))
+    q = np.array([[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0.5], [0.8, 0.1, 0.1], [0.6, 0.4, 0.0]])
+    sup_u = rob.assess_design_support(factors, uv, q, fit=None)
+    assert "bounding box" not in " ".join(sup_u.method_notes)
+    assert bool(sup_u.in_hull[0])          # centroid of the constrained region
+    assert not bool(sup_u.in_hull[1])      # off the simplex, formerly inside the box
+    assert not bool(sup_u.in_hull[2])      # violates an upper bound
+    assert bool(sup_u.in_hull[3])          # a vertex
+
+    C, _types = candidates_for(factors, ["A <= B"])
+    self_sup = rob.assess_design_support(factors, C, C, fit=None)
+    assert "bounding box" not in " ".join(self_sup.method_notes)
+    assert bool(np.all(self_sup.in_hull))
+    bad = np.array([[0.4, 0.2, 0.4]])
+    bad_sup = rob.assess_design_support(factors, C, bad, fit=None)
+    assert not bool(bad_sup.in_hull[0]) and bad_sup.flag[0] == rob.SUPPORT_EXTRAP
+
+
+def test_blocked_leverage_threshold_matches_prediction_estimand():
+    factors = [ds.Factor("A", -1, 1), ds.Factor("B", -1, 1)]
+    terms = candidate_terms(factors, "linear")
+    coded_a = np.array([-1, 1, -1, 1, -1, 1, -1, 1], float)
+    coded_b = np.array([-1, -1, 1, 1, -1, -1, 1, 1], float)
+    blocks = np.array([1, 1, 1, 1, 2, 2, 2, 2])
+    Xc = np.column_stack([coded_a, coded_b])
+    blk = np.where(blocks == 2, 1.0, -1.0)
+    err = np.array([0.20, -0.10, 0.05, -0.15, 0.10, -0.20, 0.12, -0.02])
+    y = 10 + 3 * coded_a - 2 * coded_b + 1.5 * blk + err
+    fit = an.fit_model(Xc, y, terms, factors, "Y", blocks=blocks)
+    query = np.array([[1.5, 0.5]])
+    z = np.array([1.0, 1.5, 0.5])
+    block_average = float(z @ fit.beta[:3])
+    assert abs(float(fit.predict(query)[0]) - block_average) < 1e-10
+    sup = rob.assess_design_support(factors, Xc, query, fit)
+    train_h = rob.prediction_leverage(fit, Xc)
+    assert abs(sup.max_train_leverage - float(np.max(train_h))) < 1e-12
+    assert abs(sup.max_train_leverage - 0.375) < 1e-12
+    assert abs(float(np.max(fit.leverage)) - 0.5) < 1e-12
+    # Outside the factorial square, so the support flag is still extrapolation.
+    assert sup.flag[0] == rob.SUPPORT_EXTRAP and not bool(sup.in_hull[0])
+
+    rows = np.array([
+        [-1, -1], [-1, 1], [1, -1], [1, 1], [0, 0],
+        [1, 0.2], [0.7, 1], [1, 1],
+    ], float)
+    blocks_u = np.array([1, 1, 1, 1, 1, 2, 2, 2])
+    err_u = np.array([0.3, -0.2, 0.1, -0.05, 0.15, 0.25, -0.18, 0.08])
+    blk_u = np.where(blocks_u == 2, 1.0, -1.0)
+    y_u = 8 + 2 * rows[:, 0] - rows[:, 1] + 1.2 * blk_u + err_u
+    fit_u = an.fit_model(rows, y_u, terms, factors, "Y", blocks=blocks_u)
+    sup_u = rob.assess_design_support(factors, rows, rows, fit_u)
+    # These two design points were extrapolation when prediction leverage was compared
+    # with the full-model hat diagonal. They lie in the hull.
+    assert sup_u.flag[0] == rob.SUPPORT_OK and bool(sup_u.in_hull[0])
+    assert sup_u.flag[1] == rob.SUPPORT_OK and bool(sup_u.in_hull[1])
+    assert float(np.max(fit_u.leverage)) + 0.2 < sup_u.max_train_leverage
+
+
+def _transformed_fit(kind, x, y):
+    factors = [ds.Factor("A", -2, 3)]
+    names = {"id": "Nenhuma", "ln": "ln(y)", "log10": "log10(y)", "sqrt": "raiz(y)", "recip": "1/y"}
+    return an.fit_model(np.asarray(x, float).reshape(-1, 1), np.asarray(y, float),
+                        candidate_terms(factors, "linear"), factors, "Y", transform=names[kind])
+
+
+def test_transformed_intervals_reject_nonmonotone_inverses():
+    x = np.linspace(-1, 1, 8)
+    e = np.array([0.05, -0.02, 0.03, -0.04, 0.02, -0.03, 0.01, -0.02])
+    cases = {
+        "id": (x, 10 + 2 * x + e, [0.0, 1.2]),
+        "ln": (x, np.exp(1.5 + 0.4 * x + e), [0.0, 0.5]),
+        "log10": (x, 10 ** (1.2 + 0.25 * x + 0.5 * e), [0.0, 0.5]),
+        "sqrt": (x, (3 + 0.4 * x + 0.2 * e) ** 2, [0.0, 0.5]),
+    }
+    inv = {"id": lambda z: z, "ln": np.exp, "log10": lambda z: 10.0 ** z, "sqrt": np.square}
+    for kind, (xx, yy, xnew) in cases.items():
+        fit = _transformed_fit(kind, xx, yy)
+        tab = fit.intervals(np.asarray(xnew, float).reshape(-1, 1), 0.95)
+        assert np.isfinite(tab["Previsto"]).all()
+        assert np.isfinite(tab["IP 95% inf"]).all() and np.isfinite(tab["IP 95% sup"]).all()
+        # Independent inversion of the estimation-scale prediction interval.
+        fwd = {"id": lambda v: v, "ln": np.log, "log10": np.log10, "sqrt": np.sqrt}[kind]
+        yt = fwd(np.asarray(yy, float))
+        X = np.column_stack([np.ones(len(xx)), xx])
+        xtx = np.linalg.inv(X.T @ X)
+        beta = xtx @ X.T @ yt
+        mse = float((yt - X @ beta) @ (yt - X @ beta)) / (len(xx) - 2)
+        tc = float(stats.t.ppf(0.975, len(xx) - 2))
+        for i, xn in enumerate(xnew):
+            z = np.array([1.0, xn])
+            mu = float(z @ beta)
+            se = np.sqrt((float(z @ xtx @ z) + 1.0) * mse)
+            lo, hi = inv[kind](mu - tc * se), inv[kind](mu + tc * se)
+            assert abs(float(tab["Previsto"].iloc[i]) - inv[kind](mu)) < 1e-8
+            assert abs(float(tab["IP 95% inf"].iloc[i]) - min(lo, hi)) < 1e-8
+            assert abs(float(tab["IP 95% sup"].iloc[i]) - max(lo, hi)) < 1e-8
+
+    # Square-root intervals whose estimation-scale lower bound is negative are withheld.
+    # The four positions of that bound are checked in test_sqrt_intervals_by_estimation_lower_bound.
+    x2 = np.linspace(0, 1, 8)
+    noise = np.array([0.02, -0.015, 0.01, -0.02, 0.018, -0.012, 0.008, -0.009])
+    latent = 0.40 - 0.28 * x2 + noise
+    fit_s = _transformed_fit("sqrt", x2, latent ** 2)
+    cross = fit_s.intervals(np.array([[1.35]]), 0.95)
+    assert np.isfinite(cross["Previsto"].iloc[0])
+    assert np.isnan(cross["IP 95% inf"].iloc[0]) and np.isnan(cross["IC 95% inf"].iloc[0])
+    below = fit_s.intervals(np.array([[1.8]]), 0.95)
+    assert np.isfinite(below["Previsto"].iloc[0])
+    assert np.isnan(below["IP 95% inf"].iloc[0]) and np.isnan(below["IP 95% sup"].iloc[0])
+
+    # Reciprocal interval that contains zero is not a finite interval. One that stays negative is.
+    xr = np.array([-1, -0.75, -0.5, -0.25, 0.25, 0.5, 0.75, 1.0])
+    er = np.array([0.02, -0.015, 0.01, -0.008, 0.012, -0.01, 0.018, -0.016])
+    zt = 0.35 * xr + er
+    fit_r = _transformed_fit("recip", xr, 1.0 / zt)
+    at0 = fit_r.intervals(np.array([[0.0]]), 0.95)
+    pred0 = float(at0["Previsto"].iloc[0])
+    assert np.isfinite(pred0) and abs(pred0 - 727.272727) < 1e-4
+    assert np.isnan(at0["IP 95% inf"].iloc[0]) and np.isnan(at0["IP 95% sup"].iloc[0])
+    away = fit_r.intervals(np.array([[-0.8]]), 0.95)
+    assert np.isfinite(away["IP 95% inf"]).all()
+    assert float(away["IP 95% inf"].iloc[0]) <= float(away["Previsto"].iloc[0]) <= float(away["IP 95% sup"].iloc[0])
+
+
+def test_check_status_does_not_call_a_missing_statistic_passed():
+    """Missing model p, predicted R², lack of fit, and variance stay not_assessed."""
+    factors = [ds.Factor("A", 0, 10), ds.Factor("B", 0, 10)]
+    df, _ = ds.build_design("fullgen", factors, ["Y"], levels=[3, 3], randomize=False, seed=0)
+    Xc = an.coded_data(df, factors)
+    rng = np.random.default_rng(0)
+    y = 10 + 2 * Xc[:, 0] - Xc[:, 1] + rng.normal(0, 0.05, len(Xc))
+    fit = an.fit_model(Xc, y, candidate_terms(factors, "linear"), factors, "Y")
+    from dataclasses import replace
+    stripped = replace(fit, stats={
+        **fit.stats,
+        "R² predito": np.nan,
+        "R² ajustado": np.nan,
+        "Breusch-Pagan (p)": np.nan,
+    }, anova=fit.anova.iloc[0:0].copy())
+    status = rob.assess_check_status(stripped)
+    assert status[rob.CHECK_MODEL_P] == rob.ASSESS_NOT_ASSESSED
+    assert status[rob.CHECK_PREDICTED_R2] == rob.ASSESS_NOT_ASSESSED
+    assert status[rob.CHECK_LACK_OF_FIT] == rob.ASSESS_NOT_ASSESSED
+    assert status[rob.CHECK_VARIANCE] == rob.ASSESS_NOT_ASSESSED
+    assert rob.ASSESS_PASSED not in status.values()
+    # A missing predicted R² does not by itself change a reliable label.
+    assert rob.assess_fit_reliability(fit)[0] == rob.RELIABLE
+    assert rob.assess_fit_reliability(stripped)[0] == rob.RELIABLE
+
+
+def test_exact_fit_is_exploratory_and_not_definitive():
+    state = np.random.get_state()
+    try:
+        factors, _df, Xc, fit, _info = _fit_quadratic_plane()
+    finally:
+        np.random.set_state(state)
+    assert fit.exact_fit
+    rel, _reasons = rob.assess_fit_reliability(fit)
+    assert rel == rob.EXACT_FIT
+    criteria = [rob.AcceptanceCriterion("Y", "min", low=9.0, active=True)]
+    avail = rob.classify_models({"Y": fit}, criteria)["Y"]
+    assert avail.exploratory_ok and not avail.design_space_ok
+    ip_ok, _ = rob.assess_prediction_interval_eligibility(fit, rel)
+    assert not ip_ok and not avail.intervals_ok
+    assert np.isfinite(fit.predict(np.array([[0.0, 0.0]]))[0])
+    grid = rob.build_prediction_grid(factors, *rob.experimental_bounds_coded(factors, Xc), n_levels=3)
+    res = rob.evaluate_design_space({"Y": fit}, criteria, grid, Xc, factors, mode=rob.MEAN_MODE)
+    assert not res.evaluable
+    assert not np.any(res.confidently_robust)
+    assert "Y" in res.predictions
+    cons = rob.confirmation_predictions(
+        {"Y": fit}, criteria, np.array([[0.0, 0.0]]), factors, mode=rob.CONSERVATIVE_MODE)
+    assert np.isfinite(cons.iloc[0]["Previsto"])
+    assert not bool(cons.iloc[0]["Passa previsto"])
+
+
+def test_zero_pure_error_lack_of_fit():
+    """Positive lack-of-fit SS with zero pure error fails. Both sums at zero are not a pass."""
+    from doe.interpret import interpret
+    factor = [ds.Factor("A", 0, 2)]
+    # Identical replicates at 0, and a small departure from a straight line.
+    x_bad = np.array([[0.0], [0.0], [1.0], [2.0]])
+    y_bad = np.array([0.0, 0.0, 10.0, 20.5])
+    fit_bad = an.fit_model(x_bad, y_bad, candidate_terms(factor, "linear"), factor, "Y")
+    assert not fit_bad.exact_fit
+    p_lof = rob._anova_p(fit_bad, "  Falta de ajuste")
+    assert p_lof == 0.0
+    assert rob.assess_check_status(fit_bad)[rob.CHECK_LACK_OF_FIT] == rob.ASSESS_FAILED
+    assert rob.assess_fit_reliability(fit_bad)[0] == rob.MARGINAL
+
+    # Points lie on a straight line, including a replicate, with lack-of-fit df left over.
+    x_ok = np.array([[0.0], [0.0], [1.0], [2.0]])
+    y_ok = np.array([1.0, 1.0, 2.0, 3.0])
+    fit_ok = an.fit_model(x_ok, y_ok, candidate_terms(factor, "linear"), factor, "Y")
+    assert fit_ok.exact_fit
+    assert not np.isfinite(rob._anova_p(fit_ok, "  Falta de ajuste"))
+    assert rob.assess_check_status(fit_ok)[rob.CHECK_LACK_OF_FIT] == rob.ASSESS_NOT_ASSESSED
+    messages = [msg for _level, msg in interpret(fit_ok)]
+    assert any("not assessed" in msg for msg in messages)
+    assert not any("not significant" in msg.lower() for msg in messages)
+
+
+def test_analysis_r2_gap_warning_uses_the_reliability_conjunction():
+    phrase = "Predicted R² is more than 0.20 below adjusted R² and predicted R² is below 0.50."
+    factors = [ds.Factor("A", 0, 10)]
+    x = np.linspace(-1, 1, 8).reshape(-1, 1)
+    y = 3 + 0.4 * x[:, 0] + np.array([0.05, -0.02, 0.03, -0.04, 0.02, -0.03, 0.01, -0.02])
+    quiet = an.fit_model(x, y, candidate_terms(factors, "linear"), factors, "Y")
+    assert phrase not in quiet.warnings
+    factors2 = [ds.Factor("A", -1, 1), ds.Factor("B", -1, 1)]
+    X = np.array([[-1, -1], [-1, 1], [1, -1], [1, 1], [0, 0], [-1, 0], [1, 0], [0, -1], [0, 1],
+                  [-0.5, -0.5], [0.5, 0.5], [0.5, -0.5]], float)
+    y2 = 2 + X[:, 0] - 0.5 * X[:, 1] + 0.2 * X[:, 0] * X[:, 1]
+    y2 = y2.copy()
+    y2[-1] = 40
+    flagged = an.fit_model(X, y2, candidate_terms(factors2, "quadratic"), factors2, "Y")
+    gap = flagged.stats["R² ajustado"] - flagged.stats["R² predito"]
+    assert gap > 0.20 and flagged.stats["R² predito"] < 0.50
+    assert phrase in flagged.warnings
+
+
+def _estimation_pi_ends(fit, x):
+    """Estimation-scale 95% prediction-interval ends, computed independently of intervals()."""
+    X = fit.design_matrix(np.array([[float(x)]]))
+    mean = float((X @ fit.beta[: fit.n_pred])[0])
+    V = fit.xtx_inv[: fit.n_pred, : fit.n_pred]
+    var = float(np.einsum("ij,jk,ik->i", X, V, X)[0] * fit.mse)
+    se = float(np.sqrt(var + fit.mse))
+    tc = float(stats.t.ppf(0.975, fit.df_resid))
+    return mean - tc * se, mean + tc * se
+
+
+def test_sqrt_intervals_by_estimation_lower_bound():
+    """Square-root IC and IP follow the estimation-scale lower bound.
+
+    Below zero, crossing zero, and an interval that ends at zero from below are withheld.
+    A lower bound of exactly zero, and an interval entirely above zero, stay finite.
+    The point prediction is unchanged in every case.
+    """
+    x2 = np.linspace(0, 1, 8)
+    noise = np.array([0.02, -0.015, 0.01, -0.02, 0.018, -0.012, 0.008, -0.009])
+    fit = _transformed_fit("sqrt", x2, (0.40 - 0.28 * x2 + noise) ** 2)
+
+    # x=1.0 is entirely above zero, x=1.35 crosses zero, x=1.8 is entirely below zero.
+    for x, kind in ((1.0, "above"), (1.35, "cross"), (1.8, "below")):
+        lo, hi = _estimation_pi_ends(fit, x)
+        tab = fit.intervals(np.array([[x]]), 0.95)
+        pred = float(fit.predict(np.array([[x]]))[0])
+        assert abs(float(tab["Previsto"].iloc[0]) - pred) < 1e-12
+        if kind == "above":
+            assert lo > 0.0
+            assert np.isfinite(tab["IP 95% inf"].iloc[0]) and np.isfinite(tab["IP 95% sup"].iloc[0])
+            assert np.isfinite(tab["IC 95% inf"].iloc[0]) and np.isfinite(tab["IC 95% sup"].iloc[0])
+            assert float(tab["IP 95% inf"].iloc[0]) <= pred <= float(tab["IP 95% sup"].iloc[0])
+        else:
+            assert lo < 0.0
+            assert (hi < 0.0) if kind == "below" else (hi > 0.0)
+            for lab in ("IP", "IC"):
+                assert np.isnan(tab[f"{lab} 95% inf"].iloc[0])
+                assert np.isnan(tab[f"{lab} 95% sup"].iloc[0])
+
+    # Lower bound exactly zero: shift only the intercept so the prediction interval starts at 0.
+    from dataclasses import replace
+    X = fit.design_matrix(np.array([[0.0]]))
+    V = fit.xtx_inv[: fit.n_pred, : fit.n_pred]
+    var = float(np.einsum("ij,jk,ik->i", X, V, X)[0] * fit.mse)
+    se = float(np.sqrt(var + fit.mse))
+    tc = float(stats.t.ppf(0.975, fit.df_resid))
+    beta = np.zeros(fit.beta.shape, dtype=float)
+    beta[0] = tc * se
+    touched = replace(fit, beta=beta)
+    lo, hi = _estimation_pi_ends(touched, 0.0)
+    assert lo == 0.0 and hi > 0.0
+    tab = touched.intervals(np.array([[0.0]]), 0.95)
+    pred = float(touched.predict(np.array([[0.0]]))[0])
+    assert abs(float(tab["Previsto"].iloc[0]) - pred) < 1e-12
+    assert np.isfinite(pred)
+    assert np.isfinite(tab["IP 95% inf"].iloc[0]) and np.isfinite(tab["IP 95% sup"].iloc[0])
+    assert np.isfinite(tab["IC 95% inf"].iloc[0]) and np.isfinite(tab["IC 95% sup"].iloc[0])
+    assert float(tab["IP 95% inf"].iloc[0]) <= pred <= float(tab["IP 95% sup"].iloc[0])
+
+    # A lower bound a hair below zero is withheld, including an interval that only touches zero from below.
+    rule = an._inverse_interval_ok
+    assert not bool(rule("raiz(y)", np.array([-2.0]), np.array([-0.2]))[0])
+    assert not bool(rule("raiz(y)", np.array([-1.0]), np.array([1.0]))[0])
+    assert not bool(rule("raiz(y)", np.array([-1.0]), np.array([0.0]))[0])
+    assert bool(rule("raiz(y)", np.array([0.0]), np.array([1.0]))[0])
+    assert bool(rule("raiz(y)", np.array([0.2]), np.array([1.4]))[0])
 
 
 if __name__ == "__main__":

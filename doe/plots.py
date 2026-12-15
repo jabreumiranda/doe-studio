@@ -624,8 +624,15 @@ _ACCEPT_COLORS = [
     [0.5, "#15803d"],   # acceptable
     [1.0, "#15803d"],
 ]
+# Discrete support levels on [0, 1]. Edge and supported keep their previous positions.
+SUPPORT_Z_INDETERMINATE = 0.0
+SUPPORT_Z_EXTRAP = 0.24
+SUPPORT_Z_EDGE = 0.5
+SUPPORT_Z_OK = 1.0
 _SUPPORT_COLORS = [
-    [0.0, "#9ca3af"],   # extrapolation / unsupported
+    [0.0, "#4338ca"],   # indeterminate
+    [0.16, "#4338ca"],
+    [0.16, "#9ca3af"],  # extrapolation
     [0.33, "#9ca3af"],
     [0.33, "#ca8a04"],  # edge
     [0.66, "#ca8a04"],
@@ -679,6 +686,17 @@ def support_contour(
     zfunc,
     title: str,
 ) -> go.Figure:
-    """Map of design support: 0=extrapolation, 0.5=edge, 1=supported."""
-    return _contour(factors, i, j, ref, lower, upper, zfunc, title,
-                    ("Support"), colorscale=_SUPPORT_COLORS, zmin=0, zmax=1)
+    """Map of design support.
+
+    z = 0 indeterminate, 0.24 extrapolation, 0.5 edge, 1 supported.
+    Indeterminate means the hull was not established. It is a different status from extrapolation.
+    """
+    fig = _contour(factors, i, j, ref, lower, upper, zfunc, title,
+                   ("Support"), colorscale=_SUPPORT_COLORS, zmin=0, zmax=1)
+    fig.data[0].colorbar.tickvals = [
+        SUPPORT_Z_INDETERMINATE, SUPPORT_Z_EXTRAP, SUPPORT_Z_EDGE, SUPPORT_Z_OK,
+    ]
+    fig.data[0].colorbar.ticktext = [
+        "indeterminate", "extrapolation", "edge", "supported",
+    ]
+    return fig
