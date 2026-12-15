@@ -190,7 +190,7 @@ def _manual_candidate_from_json(d: dict | None) -> dict | None:
 
 def library_fingerprint() -> dict[str, str]:
     out = {"doe_studio": __version__}
-    for name in ("numpy", "pandas", "scipy", "matplotlib", "plotly", "streamlit", "openpyxl"):
+    for name in ("numpy", "pandas", "scipy", "plotly", "streamlit", "openpyxl"):
         try:
             import importlib.metadata as md
             out[name] = md.version(name)

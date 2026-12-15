@@ -30,7 +30,6 @@ from doe import optimal as od
 from doe import optimize as opt
 from doe import plots as pl
 from doe import project as proj
-from doe import publication_ui as pubui
 from doe import robustness as rob
 from doe import session_persist as sp
 from doe import style as sty
@@ -1391,11 +1390,10 @@ if _boot_blocked:
         st.caption("The full project menu appears after you continue.")
     st.stop()
 
-tab_plan, tab_data, tab_an, tab_opt, tab_rob, tab_pub, tab_help, tab_about = st.tabs(
+tab_plan, tab_data, tab_an, tab_opt, tab_rob, tab_help, tab_about = st.tabs(
     [("1. Design"), ("2. Data"), ("3. Analysis"),
      ("4. Optimization"),
      ("5. Robustness & Design Space"),
-     ("6. Publication Figures"),
      ("📖 Guide"),
      ("ℹ️ About")])
 
@@ -3808,17 +3806,6 @@ with tab_rob:
         ("Region where all active analytical criteria are met simultaneously, "
           "with model uncertainty and design support."))
     render_robustness()
-
-with tab_pub:
-    _plan_section(
-        ("Publication figures"),
-        ("Matplotlib export from the current design and from the analysis, optimization, "
-          "and robustness results. Interactive charts stay on the other tabs."))
-    _fits_now, _auto_now = current_fits()
-    pubui.render(
-        ss.data, ss.factors, _fits_now, ss.get("opt_result"), ss.get("robust_settings"),
-        getattr(ss.design_info, "kind", None) if ss.design_info else None,
-    )
 
 with tab_help:
     _plan_section(
