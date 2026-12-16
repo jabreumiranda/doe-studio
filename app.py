@@ -3225,8 +3225,7 @@ def _robust_region_controls(factors, design_Xc):
         ss["robust_mode"] = rob.MEAN_MODE
     mode = c2.selectbox(("Acceptance mode"), list(mode_labels),
                         format_func=mode_labels.get, key="robust_mode",
-                        help=("Mean: the point prediction must pass. Conservative: the 95% prediction "
-                               "interval must lie within limits. CI ≠ PI."))
+                        help=(rob.MEAN_JOINT_NOTE + " " + rob.MARGINAL_PI_NOTE + " CI ≠ PI."))
     _ensure_widget("robust_bound_units", "real")
     units = c3.radio(("Show bounds in"),
                      ["real", "coded"], format_func=lambda u: ("Actual units")
@@ -3354,8 +3353,13 @@ def render_robustness() -> None:
         st.info(("Using suggested model for: ") + ", ".join(auto_fitted)
                 + (". Analysis models take priority."))
 
-    st.markdown(("This module evaluates **simultaneous analytical acceptance** from the fitted surfaces. "
-        "It is independent of overall desirability (tab 4): high D does **not** imply robustness."))
+    st.markdown(("This module evaluates **joint criterion acceptance** from the fitted surfaces. "
+        "In predicted-mean mode, a condition passes when every active criterion is met by its predicted mean. "
+        "In conservative mode, each response is judged by its own marginal prediction interval, and the "
+        "condition passes only when every interval meets its criterion. That conservative intersection is "
+        "not a simultaneous 95% prediction region and does not guarantee 95% joint coverage across responses. "
+        "Mean-mode acceptance is not a probability of joint coverage. "
+        "The module is independent of overall desirability (tab 4): high D does **not** imply robustness."))
     st.caption(("Predictions are block-averaged (block as a nuisance effect). Points outside the supported "
         "experimental region (e.g. corners not covered by Box–Behnken) are not classified as "
         "confidently robust. The % of acceptable points describes the grid — not a probability."))
@@ -3417,9 +3421,15 @@ def render_robustness() -> None:
 
     with t_space:
         _plan_section(
-            ("Prediction grid and simultaneous acceptance"),
-            ("A point is acceptable only if ALL complete active criteria are satisfied."))
+            ("Prediction grid and joint criterion acceptance"),
+            ("A point passes only when every complete active criterion passes. "
+             "Mean mode applies those criteria to the predicted means. "
+             "Conservative mode applies them to each response's marginal prediction interval."))
         lower, upper, n_levels, mode, design_lo, design_hi = _robust_region_controls(factors, design_Xc)
+        if mode == rob.CONSERVATIVE_MODE:
+            st.caption(rob.MARGINAL_PI_NOTE)
+        else:
+            st.caption(rob.MEAN_JOINT_NOTE)
         _drop_preassigned_readonly("robust_go_space")
         if st.button(("Compute design space"), key="robust_go_space"):
             _run_design_space(fits, criteria, factors, lower, upper, n_levels, mode)
@@ -3436,7 +3446,7 @@ def render_robustness() -> None:
                     "(exploratory maps for marginal models may still appear)."))
             c = st.columns(4)
             c[0].metric(("Grid points"), n)
-            c[1].metric(("% acceptable (supported)"),
+            c[1].metric(("% acceptable (supported or edge)"),
                         f"{100 * frac:.1f}%" if np.isfinite(frac) else "—")
             c[2].metric(("% acceptable (criteria only)"),
                         f"{100 * float(np.mean(result.overall)):.1f}%" if n and result.evaluable else "—")
@@ -3472,7 +3482,7 @@ def render_robustness() -> None:
             m1, m2, m3, m4 = st.columns(4)
             m1.metric(("Evaluable"),
                       ("Yes") if summ.get("evaluable", True) else ("No"))
-            m2.metric(("Simultaneous acceptance"),
+            m2.metric(("Joint criterion acceptance"),
                       ("Yes") if summ["overall"] else ("No"))
             m3.metric(("Confidently robust"),
                       ("Yes") if summ["confident"] else ("No"))
@@ -3521,7 +3531,7 @@ def render_robustness() -> None:
                 iy = c2.selectbox(("Y factor"), [i for i in num_idx if i != ix],
                                   format_func=lab.get, key="robust_viz_y")
                 viz_modes = {
-                    "overall": ("Simultaneous acceptance"),
+                    "overall": ("Joint criterion acceptance"),
                     "response": ("Single-response acceptance"),
                     "pred": ("Predicted value"),
                     "pi_width": ("Uncertainty (PI width)"),
@@ -3552,7 +3562,7 @@ def render_robustness() -> None:
                 if vm == "overall":
                     fig = pl.acceptance_contour(
                         factors, ix, iy, ref, lower, upper, _slice_accept,
-                        ("Simultaneous acceptance (supported)"),
+                        ("Joint criterion acceptance (supported or edge)"),
                         mark=_robust_opt_best_coded(),
                         mark_name=("D optimum (ref.)"))
                     show(fig, "robust_map_overall")
@@ -3588,9 +3598,18 @@ def render_robustness() -> None:
                         binary=False, ztitle="IP")
                     show(fig, f"robust_map_pi_{rsel}")
                 else:
-                    def zf(X):
+                    lev_fit = rob.leverage_reference_fit(fits, criteria)
+                    if lev_fit is None:
+                        st.caption(("No eligible exploratory model is available for prediction leverage. "
+                                    "This map uses the convex hull and nearest-neighbor distance only."))
+                    else:
+                        st.caption((f"Prediction leverage on this map uses the model for {lev_fit.response}, "
+                                    "the first eligible exploratory response in criterion order. "
+                                    "The design-space percentage uses that same model."))
+
+                    def zf(X, _fit=lev_fit):
                         sup = rob.assess_design_support(
-                            factors, design_Xc, X, next(iter(fits.values())),
+                            factors, design_Xc, X, _fit,
                             design_kind=getattr(ss.design_info, "kind", None) if ss.design_info else None)
                         out = np.full(len(X), pl.SUPPORT_Z_EXTRAP)
                         out[sup.flag == rob.SUPPORT_INDETERMINATE] = pl.SUPPORT_Z_INDETERMINATE
@@ -3608,6 +3627,8 @@ def render_robustness() -> None:
             ("Method robustness (OFAT at nominal point)"),
             ("Idea: fix the method (e.g. optimum), predict the responses, and **one factor at a time** "
               "find how far that factor can move before predictions leave the acceptance criteria. "
+              "If the nominal point itself fails, the table reports the nearest acceptable interval "
+              "and does not describe it as a tolerance around that point. "
               "Not the Cartesian product of the intervals (guaranteed 5D region)."))
         rs = ss.get("robust_settings") or {}
         # Bounds: prefer saved robustness region; else coded experimental box.
@@ -3618,6 +3639,10 @@ def render_robustness() -> None:
             lower = np.asarray(rs["lower"], float)
             upper = np.asarray(rs["upper"], float)
         mode = rs.get("mode", rob.MEAN_MODE)
+        if mode == rob.CONSERVATIVE_MODE:
+            st.caption(rob.MARGINAL_PI_NOTE)
+        else:
+            st.caption(rob.MEAN_JOINT_NOTE)
         ref = _robust_ref_point(factors, lower, upper, key_prefix="robust_ref_bound")
         # Show predicted responses at the nominal method (what OFAT starts from).
         _drop_preassigned_readonly("robust_go_bound")
@@ -3644,10 +3669,18 @@ def render_robustness() -> None:
                 st.caption(("Some criteria use an unreliable/marginal model — the OFAT below uses only "
                     "responses with a usable prediction (reliable/marginal)."))
         if ss.get("_robust_bound_df") is not None:
-            st.markdown("**" + ("Allowed variation per factor (others fixed at nominal)") + "**")
-            show_table(ss["_robust_bound_df"])
-            st.caption(("Δ− / Δ+ = how far the factor can decrease/increase from nominal without failing "
-                "predicted criteria. This default checks response criteria and does not confirm "
+            bound_df = ss["_robust_bound_df"]
+            st.markdown("**" + ("One-factor acceptance interval (other factors fixed at the nominal point)") + "**")
+            show_table(bound_df)
+            if "Contém nominal" in bound_df.columns and (~bound_df["Contém nominal"].astype(bool)).any():
+                st.warning(("At least one factor's nominal value fails the acceptance criteria. "
+                    "For that factor the minimum and maximum are not a tolerance around the nominal point, "
+                    "and Δ− / Δ+ are blank."))
+            st.caption(("When “Contains nominal point” is true, Δ− / Δ+ are how far that factor can "
+                "decrease or increase from the nominal point while the predicted criteria still pass. "
+                "When the nominal point fails, those columns are blank. The minimum and maximum are then "
+                "either an acceptable interval that does not contain the nominal point, or there is no "
+                "acceptable node. This default checks response criteria and does not confirm "
                 "experimental support. Criteria with an unreliable model are left out of the AND."))
 
     with t_conf:
@@ -3765,7 +3798,8 @@ def render_robustness() -> None:
         lines.append("")
         lines.append("## " + ("4. Methodology"))
         lines.append((f"Mode: {result.mode_used}; levels/factor≈{result.n_levels_used}; points={result.n_points}. "
-            "Simultaneous acceptance = all active criteria. "
+            + (rob.MARGINAL_PI_NOTE if result.mode_used == rob.CONSERVATIVE_MODE else rob.MEAN_JOINT_NOTE)
+            + " "
             "Support via convex hull / distance / leverage. "
             "Indeterminate support is a separate status from extrapolation. "
             "The criteria-only percentage evaluates response criteria and does not confirm experimental support. "
@@ -3777,7 +3811,7 @@ def render_robustness() -> None:
         lines.append("")
         lines.append("## " + ("5. Grid result"))
         frac = result.acceptance_fraction(confident_only=True)
-        lines.append((f"% acceptable with support: {100 * frac:.2f}%"))
+        lines.append((f"% acceptable (supported or edge): {100 * frac:.2f}%"))
         fail_df = rob.failure_attribution(result, criteria)
         if len(fail_df):
             lines.append(fail_df.to_string(index=False))
@@ -3810,7 +3844,7 @@ def render_robustness() -> None:
 with tab_rob:
     _plan_section(
         ("Robustness & Design Space"),
-        ("Region where all active analytical criteria are met simultaneously, "
+        ("Joint criterion acceptance of the active criteria, "
           "with model uncertainty and design support."))
     render_robustness()
 

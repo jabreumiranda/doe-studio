@@ -45,3 +45,11 @@ Thumbs.db
 *.pdf
 *.doestudio
 report_figs/
+
+# Article materials and local scratch stay off the software repository.
+manuscript_figures/
+manuscript_figures_native/
+manuscript_figures_plotly/
+softwarex/
+softwarex.zip
+tests/_tmp_prefs/

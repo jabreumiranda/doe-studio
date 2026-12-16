@@ -38,6 +38,9 @@ register({
     "Máx. (codificado)": "Maximum (coded)",
     "Limita no mín.": "Limiting at the minimum",
     "Limita no máx.": "Limiting at the maximum",
+    "Nominal aceitável": "Nominal point acceptable",
+    "Contém nominal": "Contains nominal point",
+    "Status do intervalo": "Interval status",
     "Passa": "Passes",
     "Modo": "Mode",
     "Corrida": "Run",
@@ -62,6 +65,31 @@ MODE_LABELS = {
 # Analysis modes for simultaneous acceptance.
 MEAN_MODE = "mean"
 CONSERVATIVE_MODE = "conservative"
+
+# User-facing descriptions of joint criterion acceptance. Not serialized keys.
+MEAN_JOINT_NOTE = (
+    "Predicted-mean mode: joint criterion acceptance is the intersection of the active "
+    "criteria applied to the predicted means. This intersection is not a probability "
+    "of joint coverage."
+)
+MARGINAL_PI_NOTE = (
+    "Conservative mode: joint criterion acceptance is the intersection of the active "
+    "criteria applied to each response's marginal prediction interval. "
+    "It is not a simultaneous 95% prediction region and does not guarantee 95% "
+    "joint coverage across responses."
+)
+
+# OFAT interval status. The grid search is unchanged; these labels describe it.
+OFAT_CONTAINS_NOMINAL = "contains_nominal"
+OFAT_DISPLACED = "displaced"
+OFAT_NO_ACCEPTABLE_NODE = "no_acceptable_node"
+OFAT_NOT_APPLICABLE = "not_applicable"
+_OFAT_STATUS_LABEL = {
+    OFAT_CONTAINS_NOMINAL: "Acceptable interval contains the nominal point",
+    OFAT_DISPLACED: "Acceptable interval does not contain the nominal point",
+    OFAT_NO_ACCEPTABLE_NODE: "No acceptable point on this factor",
+    OFAT_NOT_APPLICABLE: "Continuous OFAT interval does not apply",
+}
 
 # Design-support flags for each evaluated point.
 SUPPORT_OK = "supported"
@@ -514,6 +542,27 @@ def usable_fits(
     return usable, list(report.values())
 
 
+def leverage_reference_fit(
+    fits: dict[str, FitResult],
+    criteria: list[AcceptanceCriterion],
+) -> FitResult | None:
+    """First eligible exploratory model, in active-criterion order.
+
+    Eligible means the criterion is active and complete, a fit is present, and
+    the model is reliable, marginal, or an exact fit. Unreliable models are
+    skipped. The design-space percentage and the support map both use this fit
+    for prediction leverage.
+    """
+    report = classify_models(fits, criteria)
+    for c in active_complete_criteria(criteria):
+        info = report.get(c.response)
+        fit = fits.get(c.response)
+        if info is None or fit is None or info.reliability == UNRELIABLE or not info.available:
+            continue
+        return fit
+    return None
+
+
 def model_status_table(
     fits: dict[str, FitResult],
     criteria: list[AcceptanceCriterion] | None = None,
@@ -882,7 +931,14 @@ def assess_design_support(
             max_h = float(np.nanmax(train_lev))
         elif len(lev):
             max_h = float(np.nanmax(lev))
-        notes.append(("Prediction leverage compared with the maximum block-averaged prediction leverage of the design."))
+        response_name = str(getattr(fit, "response", "") or "").strip()
+        if response_name:
+            notes.append((
+                f"Prediction leverage uses the model for {response_name}, compared with the "
+                "maximum block-averaged prediction leverage of that model on the design."
+            ))
+        else:
+            notes.append(("Prediction leverage compared with the maximum block-averaged prediction leverage of the design."))
     high_lev = lev > max(max_h * 1.05, 1e-12) if max_h > 0 else np.zeros(n, bool)
 
     flag = np.full(n, SUPPORT_OK, dtype=object)
@@ -1084,7 +1140,7 @@ def evaluate_design_space(
         overall_mean = np.zeros(n, dtype=bool)
         overall_cons = np.zeros(n, dtype=bool)
 
-    ref_fit = next(iter(exploratory_fits.values()), None)
+    ref_fit = leverage_reference_fit(fits, criteria)
     support = assess_design_support(factors, design_Xc, Xc, ref_fit, design_kind=design_kind)
     notes.extend(support.method_notes)
 
@@ -1097,11 +1153,10 @@ def evaluate_design_space(
         confidently = np.zeros(n, dtype=bool)
 
     if mode == CONSERVATIVE_MODE:
-        notes.append(("Conservative mode: the 95% prediction interval must lie within acceptance limits "
-            "(PI-eligible models only)."))
+        notes.append(("The 95% prediction interval must lie within acceptance limits "
+            "(PI-eligible models only). " + MARGINAL_PI_NOTE))
     else:
-        notes.append(("Predicted-mean mode: the point prediction must satisfy the criteria "
-            "(definitive robustness requires 'reliable' models)."))
+        notes.append((MEAN_JOINT_NOTE + " Definitive robustness requires 'reliable' models."))
     notes.append(("The fraction of acceptable points describes the evaluated grid — not a robustness probability."))
     notes.append(("Predictions are block-averaged (block treated as a nuisance effect in the fit)."))
 
@@ -1214,6 +1269,12 @@ class BoundaryInterval:
     limiting_at_low: str | None
     limiting_at_high: str | None
     note: str
+    # True only when the original reference node itself passes.
+    reference_acceptable: bool = False
+    # True only when that passing node lies in the reported run.
+    # A collapsed failure at the reference coordinate is not containment.
+    contains_reference: bool = False
+    interval_status: str = OFAT_NO_ACCEPTABLE_NODE
 
 
 def _ofat_ok_mask(res: "DesignSpaceResult", *, mode: str, strict: bool) -> np.ndarray:
@@ -1258,9 +1319,15 @@ def ofat_acceptance_interval(
     design_kind: str | None = None,
     strict: bool = False,
 ) -> BoundaryInterval:
-    """Largest contiguous acceptable interval around ref along one factor (others fixed).
+    """Largest contiguous acceptable interval along one factor (others fixed).
 
-    Conditional OFAT interval — not a universal independent range.
+    Conditional OFAT interval — not a universal independent range. The ends are the
+    first and last passing nodes of the built grid. They are not an interpolated root.
+
+    When the reference node passes, the run contains it. When it fails and another
+    node passes, the run is the contiguous acceptable segment around the nearest
+    passing node and does not contain the reference. When nothing passes, the
+    coordinates collapse to the reference and ``interval_status`` says so.
 
     Default ``strict=False`` matches analytical method robustness: start at the nominal
     (e.g. optimized) method, vary one factor, and keep predicted responses inside acceptance
@@ -1275,6 +1342,9 @@ def ofat_acceptance_interval(
             f.to_real(ref[factor_index]), f.to_real(ref[factor_index]),
             None, None,
             ("Categorical factor: continuous OFAT interval does not apply."),
+            reference_acceptable=False,
+            contains_reference=False,
+            interval_status=OFAT_NOT_APPLICABLE,
         )
     ref_c = float(ref[factor_index])
     # Always include the nominal coded level so the OFAT window is anchored at the method.
@@ -1288,20 +1358,31 @@ def ofat_acceptance_interval(
     res = evaluate_design_space(fits, criteria, X, dXc, factors, mode=mode, level=level,
                                 design_kind=design_kind, n_levels_used=n_grid)
     ok = _ofat_ok_mask(res, mode=mode, strict=strict)
-    # Contiguous interval containing the reference (or nearest acceptable point).
+    # Contiguous interval containing the reference, or the nearest acceptable run.
+    # The node walk itself is unchanged: it uses every node of the built grid.
     ref_i = int(np.argmin(np.abs(grid - ref_c)))
-    if not ok[ref_i]:
+    reference_acceptable = bool(ok[ref_i])
+    if not reference_acceptable:
         # Expand search to nearest acceptable index.
         if not np.any(ok):
             why = (
-                ("No acceptable point on the OFAT segment (definitive gate: reliable models + support).")
-                if strict else
-                ("No acceptable point on the OFAT segment: at the nominal point or along the factor, "
-                  "a predicted response leaves the criterion (or only unreliable models exist).")
+                ("The nominal point does not meet the acceptance criteria, and no acceptable "
+                  "node exists on this factor. ")
+                + (
+                    ("No acceptable point on the OFAT segment (definitive gate: reliable models + support).")
+                    if strict else
+                    ("No acceptable point on the OFAT segment: at the nominal point or along the factor, "
+                      "a predicted response leaves the criterion (or only unreliable models exist).")
+                )
             )
+            if mode == CONSERVATIVE_MODE:
+                why += " " + MARGINAL_PI_NOTE
             return BoundaryInterval(
                 factor_index, f.name, ref_c, ref_c, f.to_real(ref_c), f.to_real(ref_c),
                 None, None, why,
+                reference_acceptable=False,
+                contains_reference=False,
+                interval_status=OFAT_NO_ACCEPTABLE_NODE,
             )
         ref_i = int(np.argmin(np.where(ok, np.abs(grid - ref_c), np.inf)))
     left = ref_i
@@ -1331,11 +1412,24 @@ def ofat_acceptance_interval(
           "Uses predictions from reliable/marginal models; criteria with unreliable models are omitted. "
           "One factor at a time — the product of intervals is not a guaranteed multivariate region.")
     )
+    if reference_acceptable:
+        note += (" The nominal point meets the acceptance criteria, and this interval contains it.")
+        interval_status = OFAT_CONTAINS_NOMINAL
+    else:
+        note += (" The nominal point does not meet the acceptance criteria. "
+                 "This acceptable interval does not contain the nominal point. "
+                 "It is not a two-sided tolerance around that point.")
+        interval_status = OFAT_DISPLACED
+    if mode == CONSERVATIVE_MODE:
+        note += " " + MARGINAL_PI_NOTE
     return BoundaryInterval(
         factor_index, f.name,
         float(grid[left]), float(grid[right]),
         float(f.to_real(grid[left])), float(f.to_real(grid[right])),
         lim_lo, lim_hi, note,
+        reference_acceptable=reference_acceptable,
+        contains_reference=reference_acceptable,
+        interval_status=interval_status,
     )
 
 
@@ -1358,16 +1452,28 @@ def boundary_table(
         b = ofat_acceptance_interval(fits, criteria, ref, factors, i,
                                      lo=float(lower[i]), hi=float(upper[i]),
                                      strict=strict, **kw)
+        nominal = float(f.to_real(ref[i]))
+        # Deltas are a two-sided tolerance about the nominal only when that point
+        # itself lies in the acceptable run. Otherwise they are left unavailable.
+        if b.contains_reference:
+            delta_low = b.low_real - nominal
+            delta_high = b.high_real - nominal
+        else:
+            delta_low = np.nan
+            delta_high = np.nan
         rows.append({
             "Fator": b.factor_name,
             "Mín. aceitável": b.low_real,
             "Máx. aceitável": b.high_real,
             "Mín. (codificado)": b.low_coded,
             "Máx. (codificado)": b.high_coded,
-            "Δ− (vs nominal)": b.low_real - float(f.to_real(ref[i])),
-            "Δ+ (vs nominal)": b.high_real - float(f.to_real(ref[i])),
+            "Δ− (vs nominal)": delta_low,
+            "Δ+ (vs nominal)": delta_high,
             "Limita no mín.": b.limiting_at_low or "",
             "Limita no máx.": b.limiting_at_high or "",
+            "Nominal aceitável": b.reference_acceptable,
+            "Contém nominal": b.contains_reference,
+            "Status do intervalo": _OFAT_STATUS_LABEL.get(b.interval_status, b.interval_status),
             "Nota": b.note,
         })
     return pd.DataFrame(rows)

@@ -355,6 +355,151 @@ def test_ofat_zero_width_interval():
     assert np.isclose(b_off.high_coded, 0.5)
 
 
+def _ofat_table_row(factors, Xc, fit, criteria, ref, factor_name, n=41):
+    lower = np.full(len(factors), -1.0)
+    upper = np.full(len(factors), 1.0)
+    table = rob.boundary_table(
+        {"Y": fit}, criteria, ref, factors, lower, upper, n=n, design_Xc=Xc)
+    return table[table["Fator"] == factor_name].iloc[0]
+
+
+def test_ofat_reference_pass_keeps_interval_and_deltas():
+    """A passing reference keeps the previous window and the two-sided deltas."""
+    factors, df, Xc, fit, info = _fit_quadratic_plane()
+    criteria = [rob.AcceptanceCriterion("Y", "min", low=10.0, active=True)]
+    ref = np.array([0.5, 0.0])
+    b = rob.ofat_acceptance_interval(
+        {"Y": fit}, criteria, ref, factors, 0, lo=-1.0, hi=1.0, n=41, design_Xc=Xc)
+    assert b.reference_acceptable and b.contains_reference
+    assert b.interval_status == rob.OFAT_CONTAINS_NOMINAL
+    assert np.isclose(b.low_coded, 0.0)
+    assert np.isclose(b.high_coded, 1.0)
+    assert "one factor at a time" in b.note.lower()
+    assert "this interval contains it" in b.note
+    assert rob.MARGINAL_PI_NOTE not in b.note
+    # A is 0…10, so coded 0, 0.5, and 1 are real 5, 7.5, and 10.
+    row = _ofat_table_row(factors, Xc, fit, criteria, ref, "A")
+    assert np.isclose(row["Mín. aceitável"], 5.0)
+    assert np.isclose(row["Máx. aceitável"], 10.0)
+    assert np.isclose(row["Δ− (vs nominal)"], -2.5)
+    assert np.isclose(row["Δ+ (vs nominal)"], 2.5)
+    assert bool(row["Nominal aceitável"]) and bool(row["Contém nominal"])
+    assert row["Status do intervalo"] == rob._OFAT_STATUS_LABEL[rob.OFAT_CONTAINS_NOMINAL]
+    assert rob.ofat_acceptance_interval.__defaults__ is None
+    assert rob.ofat_acceptance_interval.__kwdefaults__["n"] == 81
+    assert rob.ofat_acceptance_interval.__kwdefaults__["level"] == 0.95
+
+
+def test_ofat_reference_fail_reports_displaced_interval_without_deltas():
+    """A failing reference keeps the nearest acceptable nodes and blanks the deltas."""
+    factors, df, Xc, fit, info = _fit_quadratic_plane()
+    criteria = [rob.AcceptanceCriterion("Y", "min", low=10.0, active=True)]
+    ref = np.array([-0.5, 0.0])  # Y = 9 at B = 0, so the reference node fails.
+    b = rob.ofat_acceptance_interval(
+        {"Y": fit}, criteria, ref, factors, 0, lo=-1.0, hi=1.0, n=41, design_Xc=Xc)
+    assert not b.reference_acceptable
+    assert not b.contains_reference
+    assert b.interval_status == rob.OFAT_DISPLACED
+    assert np.isclose(b.low_coded, 0.0)
+    assert np.isclose(b.high_coded, 1.0)
+    assert ref[0] < b.low_coded
+    assert "does not contain the nominal point" in b.note
+    assert "not a two-sided tolerance" in b.note
+    row = _ofat_table_row(factors, Xc, fit, criteria, ref, "A")
+    assert np.isclose(row["Mín. (codificado)"], 0.0)
+    assert np.isclose(row["Máx. (codificado)"], 1.0)
+    assert np.isnan(row["Δ− (vs nominal)"])
+    assert np.isnan(row["Δ+ (vs nominal)"])
+    assert not bool(row["Nominal aceitável"])
+    assert not bool(row["Contém nominal"])
+    assert "does not contain" in row["Status do intervalo"]
+
+
+def test_ofat_no_acceptable_node_collapses_without_a_zero_tolerance():
+    factors, df, Xc, fit, info = _fit_quadratic_plane()
+    criteria = [rob.AcceptanceCriterion("Y", "min", low=100.0, active=True)]
+    ref = np.array([0.25, 0.0])
+    b = rob.ofat_acceptance_interval(
+        {"Y": fit}, criteria, ref, factors, 0, lo=-1.0, hi=1.0, n=41, design_Xc=Xc)
+    assert not b.reference_acceptable
+    assert not b.contains_reference
+    assert b.interval_status == rob.OFAT_NO_ACCEPTABLE_NODE
+    assert np.isclose(b.low_coded, ref[0]) and np.isclose(b.high_coded, ref[0])
+    assert "no acceptable" in b.note.lower()
+    row = _ofat_table_row(factors, Xc, fit, criteria, ref, "A")
+    assert np.isclose(row["Mín. (codificado)"], ref[0])
+    assert np.isclose(row["Máx. (codificado)"], ref[0])
+    assert np.isnan(row["Δ− (vs nominal)"])
+    assert np.isnan(row["Δ+ (vs nominal)"])
+    assert row["Status do intervalo"] == rob._OFAT_STATUS_LABEL[rob.OFAT_NO_ACCEPTABLE_NODE]
+
+
+def test_conservative_acceptance_note_is_a_marginal_intersection():
+    factors, df, Xc, fit, info = _fit_quadratic_plane()
+    criteria = [rob.AcceptanceCriterion("Y", "min", low=0.0, active=True)]
+    cons = rob.evaluate_design_space(
+        {"Y": fit}, criteria, Xc[:1], Xc, factors, mode=rob.CONSERVATIVE_MODE)
+    mean = rob.evaluate_design_space(
+        {"Y": fit}, criteria, Xc[:1], Xc, factors, mode=rob.MEAN_MODE)
+    assert rob.MARGINAL_PI_NOTE in " ".join(cons.notes)
+    assert "marginal prediction interval" in rob.MARGINAL_PI_NOTE
+    assert "not a simultaneous 95% prediction region" in rob.MARGINAL_PI_NOTE
+    assert "95% joint coverage" in rob.MARGINAL_PI_NOTE
+    assert rob.MARGINAL_PI_NOTE not in " ".join(mean.notes)
+    ref = np.array([0.0, 0.0])
+    b = rob.ofat_acceptance_interval(
+        {"Y": fit}, criteria, ref, factors, 0, lo=-1.0, hi=1.0,
+        mode=rob.CONSERVATIVE_MODE, n=11, design_Xc=Xc)
+    assert rob.MARGINAL_PI_NOTE in b.note
+
+
+def test_support_map_and_design_space_share_the_leverage_model():
+    """Criterion order selects the leverage model, not the order of the fits dict.
+
+    Linear and quadratic fits of the same runs have different prediction leverage.
+    The design-space result and the support-map call must both use the first
+    eligible exploratory model.
+    """
+    factors, df, Xc, fit, info = _fit_quadratic_plane()
+    y = 10 + 2 * Xc[:, 0] - Xc[:, 1] + 0.35 * Xc[:, 0] ** 2
+    fit_lin = an.fit_model(Xc, y, candidate_terms(factors, "linear"), factors, "Linear")
+    fit_quad = an.fit_model(Xc, y, candidate_terms(factors, "quadratic"), factors, "Quadratic")
+    fits = {"Linear": fit_lin, "Quadratic": fit_quad}
+    criteria = [
+        rob.AcceptanceCriterion("Quadratic", "min", low=-1e6, active=True),
+        rob.AcceptanceCriterion("Linear", "min", low=-1e6, active=True),
+    ]
+    ref = rob.leverage_reference_fit(fits, criteria)
+    assert ref is fit_quad
+    query = np.array([[0.75, -0.4], [1.2, 0.0]])
+    space = rob.evaluate_design_space(fits, criteria, query, Xc, factors)
+    mapped = rob.assess_design_support(factors, Xc, query, ref)
+    assert np.allclose(mapped.leverage, space.support.leverage)
+    assert list(mapped.flag) == list(space.support.flag)
+    assert "Prediction leverage uses the model for Quadratic" in " ".join(space.notes)
+    assert "Prediction leverage uses the model for Quadratic" in " ".join(mapped.method_notes)
+    other = rob.assess_design_support(factors, Xc, query, fit_lin)
+    assert not np.allclose(other.leverage, space.support.leverage)
+
+
+def test_leverage_note_names_the_response_model_used():
+    factors, df, Xc, fit, info = _fit_quadratic_plane()
+    sup = rob.assess_design_support(factors, Xc, Xc[:1], fit)
+    assert "Prediction leverage uses the model for Y" in " ".join(sup.method_notes)
+    y2 = 3.0 + Xc[:, 0]
+    fit2 = an.fit_model(Xc, y2, candidate_terms(factors, "linear"), factors, "Second")
+    criteria = [
+        rob.AcceptanceCriterion("Second", "min", low=0.0, active=True),
+        rob.AcceptanceCriterion("Y", "min", low=0.0, active=True),
+    ]
+    res = rob.evaluate_design_space(
+        {"Y": fit, "Second": fit2}, criteria, Xc[:1], Xc, factors)
+    joined = " ".join(res.notes)
+    assert "Prediction leverage uses the model for Second" in joined
+    assert "Prediction leverage uses the model for Y" not in joined
+    assert rob.assess_design_support.__kwdefaults__["edge_nn_factor"] == 1.25
+
+
 def test_confirmation_and_observed_comparison():
     factors, df, Xc, fit, info = _fit_quadratic_plane()
     criteria = [rob.AcceptanceCriterion("Y", "min", low=9.0, active=True)]

@@ -95,17 +95,17 @@ The tolerance is a floating-point guard, not a scientific specification limit:
 
 **Implementation.** `evaluate_value`, `evaluate_array`, `evaluate_interval`, `evaluate_design_space`.
 
-**Assumptions.** Limits are chosen by the user in the response’s reported units. The software does not know whether a limit is a specification, a goal, or a placeholder. Simultaneous acceptance is a logical AND, not a desirability product.
+**Assumptions.** Limits are chosen by the user in the response’s reported units. The software does not know whether a limit is a specification, a goal, or a placeholder. Joint criterion acceptance is a logical AND of the active criteria, not a desirability product. In predicted-mean mode the criteria are applied to the predicted means, and that intersection is not a probability of joint coverage. In conservative mode the criteria are applied to each response’s marginal prediction interval. That intersection is not a simultaneous 95% prediction region and does not guarantee 95% joint coverage across responses.
 
 **This is a software rule.** The AND-of-limits construction is a direct reading of user limits. It is not claimed to be Derringer–Suich desirability, a Bayesian design space, or an ICH demonstration.
 
 ## 5. Robustness ranges (OFAT)
 
-**What is computed.** For one numeric factor \(j\), with the other coded coordinates fixed at \(x_0\), the code builds `linspace(lo, hi, n)` (default \(n = 81\)), inserts \(x_{0j}\) if it is not already a node, and keeps the contiguous run of acceptable nodes that contains the anchor. The anchor is \(x_{0j}\) when that node passes. Otherwise it is the acceptable node closest to \(x_{0j}\). If no node passes, the reported interval collapses to \(x_{0j}\) and a note says that nothing on the segment passed. Disjoint acceptable stretches elsewhere on the line are not reported.
+**What is computed.** For one numeric factor \(j\), with the other coded coordinates fixed at \(x_0\), the code builds `linspace(lo, hi, n)` with default \(n = 81\), inserts \(x_{0j}\) if it is not already a node, and walks every node of that built grid. The walk covers every node of the grid after the reference is inserted. It is not truncated at the requested count \(n\). When the inserted reference makes the grid longer than \(n\), that extra node is still visited. When `lo` equals `hi`, `numpy.unique` shortens the grid and the walk uses that shorter length.
 
-The walk that grows the run is bounded by the requested count \(n\), not by the length of the grid after the reference is inserted. When the inserted reference makes the grid longer than \(n\), the last node can be left out. When the requested interval collapses (`lo` equal to `hi`), `numpy.unique` shortens the grid and the same bound can read past the end.
+The reported ends are the first and last nodes of one contiguous acceptable run. They are the last passing grid nodes in each direction, not an interpolated root of \(\hat y(x) = L\). Changing \(n\) can therefore move an endpoint by one grid step. The default Boundary Conditions button does not pass \(n\), so it uses 81 nodes. Disjoint acceptable stretches elsewhere on the line are not reported.
 
-The returned ends are converted with `Factor.to_real`. The table also reports the natural difference from the nominal value.
+The anchor is \(x_{0j}\) when that node passes. The returned interval then contains the original reference, and `boundary_table` reports the natural decrease and increase from the nominal value. If \(x_{0j}\) fails and some other node passes, the anchor moves to the nearest acceptable node. That run does not contain the original reference. The decrease and increase columns are left missing, and the note says the result is not a two-sided tolerance about the nominal point. If no node passes, the reported coordinates collapse to \(x_{0j}\), the status says that no acceptable point exists, and those decrease and increase columns are missing as well. The collapsed coordinates are not an acceptable tolerance around a failing operating point.
 
 **The product of these intervals is not a joint region.** The note in `ofat_acceptance_interval` says so. A corner formed by two OFAT ends is not tested by this routine.
 
@@ -115,7 +115,7 @@ The returned ends are converted with `Factor.to_real`. The table also reports th
 
 **Interpretation.** The interval is conditional on the other factors staying at \(x_0\), on the grid resolution, and on the acceptance mode. A limiting response is the first mandatory criterion that fails on the node just outside the run. “First” follows the order of active criteria, not a severity ranking.
 
-**Assumptions and limitations.** The search is one-dimensional and discrete. Endpoints can move by about one grid step. Categorical factors are reported as a degenerate interval with an explanatory note. No closed-form root of \( \hat y(x) = L \) is solved.
+**Assumptions and limitations.** The search is one-dimensional and discrete. The endpoint is the last passing node of the grid that was built, so it depends on the grid resolution and is not an exact crossing. Categorical factors are reported as a degenerate interval with an explanatory note. No closed-form root of \( \hat y(x) = L \) is solved. When the original reference fails, the reported acceptable interval may not contain it.
 
 **Reference status.** **Software rule.** It is an automated reading of a one-factor slice. A published OFAT or interval-halving algorithm has not been matched to this grid rule. Do not cite a paper for it until that match exists.
 
@@ -129,7 +129,7 @@ There is no random perturbation, no Monte Carlo sample of factor error, and no m
 
 1. Inside the convex hull of the unique design points, tested with a Delaunay triangulation of the hull vertices (`scipy.spatial`). In one dimension this is the design’s min–max interval. A design that lies in a lower-dimensional flat, including mixture components, is tested in that flat; a point off the flat is outside the hull. If the hull cannot be computed, the status is `indeterminate`. A bounding box is not used as a substitute, and an indeterminate point is not `confidently_robust`.
 2. Nearest-neighbor distance compared with \(1.25\) times the median nearest-neighbor spacing of the design. The distance from a point to itself is excluded at every design size. A point inside the hull but farther than that cut is labeled `edge`.
-3. Block-averaged prediction leverage \(h(x) = z(x)^\top C_{11} z(x)\) compared with \(1.05\) times the maximum of that same leverage on the design points. \(C_{11}\) is the covariance block of the coefficients that omit the block columns. A larger value is labeled `extrapolation`.
+3. Block-averaged prediction leverage \(h(x) = z(x)^\top C_{11} z(x)\) compared with \(1.05\) times the maximum of that same leverage on the design points. \(C_{11}\) is the covariance block of the coefficients that omit the block columns. A larger value is labeled `extrapolation`. Both the design-space percentage and the support map take that leverage from `leverage_reference_fit`: the first active complete criterion whose model is reliable, marginal, or an exact fit, in criterion order. Unreliable models are skipped. The note names that response. The hull, the nearest-neighbor distance, and the factors \(1.25\) and \(1.05\) are unchanged.
 
 Points outside the hull, or with high leverage, are `extrapolation` and are excluded from `confidently_robust`. `indeterminate` is a different status: the hull was not established, which is not a claim that the point lies outside it. An indeterminate point is excluded from `confidently_robust` as well. An `edge` point stays inside that mask.
 
@@ -143,7 +143,7 @@ Each response keeps its own fit, its own criterion, and its own pass map. The jo
 
 `failure_attribution` counts, on the mean-mode map, how many evaluated points fail each response. That count is descriptive. It is not a probability and it is not a Pareto ranking of scientific importance.
 
-Block-averaged predictions are shared by every response that was fitted with the same block coding. Responses are not given a covariance across equations. A simultaneous prediction region for the vector of responses is **not** computed. The conservative mode intersects marginal prediction intervals. That is narrower than ignoring uncertainty, and it is not a joint interval.
+Block-averaged predictions are shared by every response that was fitted with the same block coding. Responses are not given a covariance across equations. A simultaneous prediction region for the vector of responses is **not** computed. The conservative mode evaluates each response with its own marginal prediction interval and intersects those acceptance decisions. That intersection does not guarantee 95% joint coverage across responses.
 
 ## 8. Model uncertainty and prediction uncertainty
 
@@ -202,8 +202,8 @@ Cook’s distance, the Shapiro–Wilk test, and VIF are not inputs to this class
 | OLS mean | Linearity of the chosen terms, independent homoscedastic errors on the estimation scale | Fits anyway; lack of fit and Breusch–Pagan can mark the model marginal |
 | Inverse-transform prediction | The reported number is a median under a monotone transform | Does not switch acceptance to the smearing mean |
 | AND of criteria | Every active limit is a real requirement | A blank or inactive row is not a requirement |
-| Grid fraction | The grid represents the region the user cares about | The fraction is only the share of nodes. The criteria-only share does not confirm experimental support. The supported share uses `confidently_robust` |
-| OFAT interval | Other factors stay at \(x_0\); the grid is fine enough | Does not claim a rectangle or a ball. The default (`strict=False`) accepts nodes by response criteria and does not confirm experimental support |
+| Grid fraction | The grid represents the region the user cares about | The fraction is only the share of nodes. The criteria-only share does not confirm experimental support. The share labeled “supported or edge” uses `confidently_robust`, which counts both flags |
+| OFAT interval | Other factors stay at \(x_0\); the grid is fine enough | Does not claim a rectangle or a ball. The default grid has 81 nodes, and the end is the last passing node. The default (`strict=False`) accepts nodes by response criteria and does not confirm experimental support. A failing reference is not reported as a tolerance about itself |
 | Conservative interval | A marginal \(t\) interval is the uncertainty the user wants; responses are treated separately | No joint region |
 | Hull / leverage | The experimental design’s convex hull is the region where prediction is supported | Box–Behnken corners are outside that hull by construction. A hull that cannot be computed is `indeterminate`, a separate status from `extrapolation` |
 | Definitive mask | `reliable` is a sufficient gate for a robustness claim | The thresholds are not externally validated; significant lack of fit blocks the claim even when \(R^2_{\mathrm{pred}}\) is high |
@@ -228,7 +228,7 @@ Not claimed as the source of the robustness classifier, the OFAT grid, or the fa
 `confirmation_predictions` is a separate path from `evaluate_design_space`. For each active criterion it predicts the point, and:
 
 - an unreliable fit is reported as not passing, with a missing prediction;
-- in conservative mode, a finite numerical prediction interval is compared with `evaluate_interval` even when the fit is only marginal;
+- in conservative mode, a pass requires reliability `reliable` and an eligible prediction interval (`assess_prediction_interval_eligibility`). A finite numerical interval from a marginal or exact-fit model is shown for exploration and is not a definitive pass;
 - otherwise the point prediction is compared with `evaluate_value`.
 
-A marginal model can therefore be marked as passing on this table while the design-space screen refuses a definitive claim. `compare_observed` subtracts the prediction from a user-supplied observation. That difference is not a statistical test.
+A marginal model is not marked as passing on this table in conservative mode. `compare_observed` subtracts the prediction from a user-supplied observation. That difference is not a statistical test.
