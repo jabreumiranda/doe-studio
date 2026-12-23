@@ -1437,11 +1437,14 @@ st.divider()
 # Examples (collapsed) → Chart appearance (collapsed) → short workflow tip.
 
 if _boot_blocked:
-    # Mount a minimal left rail here (full Project sidebar is defined only after the tabs).
-    # Stopping without this was leaving a blank page with no sidebar and no visible dialog.
+    # Keep the recovery buttons in the main area and hide the sidebar.
+    # On a narrow screen the open sidebar covers Discard draft.
+    st.markdown(
+        "<style>section[data-testid='stSidebar'],"
+        "[data-testid='stSidebarCollapsedControl']{display:none;}</style>",
+        unsafe_allow_html=True,
+    )
     st.info("Finish draft recovery to continue.")
-    with st.sidebar:
-        st.caption("The full project menu appears after you continue.")
     st.stop()
 
 tab_plan, tab_data, tab_an, tab_opt, tab_rob, tab_help, tab_about = st.tabs(

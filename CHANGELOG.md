@@ -6,7 +6,7 @@
 - Optimization no longer reports a changed search domain after an unchanged search that includes a categorical factor.
 - The robustness criteria column is labeled Active. Saved projects still store the column key `Ativo`.
 - The D-optimal uniqueness test checks the determinant instead of one numeric-library index list. Test suites report a failed test and continue, and `run_all.py` counts an interrupted suite as a failure.
-- The opening recovery prompt stacks Recover work and Discard draft. The README describes that prompt and the `python3` environment command.
+- The opening recovery prompt stacks Recover work and Discard draft, and the sidebar stays hidden until that choice is made. The README describes the prompt and the `python3` environment command.
 - The application, launchers, and distributed documentation are English only. Portuguese is no longer a selectable interface language. The version number is unchanged.
 - Launcher and association scripts use English filenames: `Start_DoE`, `Open_Doestudio`, `Associate_Doestudio`, `Unregister_Doestudio`, and `Build_Package.bat`. `tools/build_package.py` replaces `tools/gerar_pacote.py`.
 
