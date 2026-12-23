@@ -661,10 +661,17 @@ def acceptance_contour(
         # Discrete pass/fail via two-stop colorscale (avoid duplicate contours= kw).
         X, xa, xb, shape = _grid(factors, i, j, ref, lower, upper)
         Z = np.asarray(zfunc(X), float).reshape(shape)
+        # A contour step of 1 paints the colorbar as one green band, so the red
+        # class never appears there. A half step keeps both classes on the bar.
         fig = go.Figure(go.Contour(
             x=xa, y=xb, z=Z, zmin=0, zmax=1, colorscale=_ACCEPT_COLORS,
-            colorbar=dict(title=ztitle or ("Accept")),
-            contours=dict(start=0, end=1, size=1, showlabels=False)))
+            colorbar=dict(
+                title=ztitle or ("Accept"),
+                tickvals=[0.25, 0.75],
+                ticktext=[("Does not meet criteria"), ("Meets criteria")],
+            ),
+            contours=dict(start=0, end=1, size=0.5, showlabels=False),
+            line=dict(width=0)))
         fig = _layout(fig, title=title, xaxis_title=_axis_title(factors[i]),
                       yaxis_title=_axis_title(factors[j]), height=600, showlegend=False)
     else:

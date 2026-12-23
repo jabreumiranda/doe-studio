@@ -121,6 +121,22 @@ def test_chart_width_and_font_overrides():
     assert fig.layout.height == 200
 
 
+def test_acceptance_colorbar_names_both_classes():
+    sty.set_style({})
+    factors = [ds.Factor("A", 0, 1), ds.Factor("B", 0, 1)]
+    ref = np.zeros(2)
+    lo, hi = -np.ones(2), np.ones(2)
+
+    def zfunc(X):
+        return (X[:, 0] + X[:, 1] > 0).astype(float)
+
+    fig = pl.acceptance_contour(factors, 0, 1, ref, lo, hi, zfunc, "Joint")
+    bar = fig.data[0].colorbar
+    assert list(bar.ticktext) == ["Does not meet criteria", "Meets criteria"]
+    assert list(bar.tickvals) == [0.25, 0.75]
+    assert fig.data[0].contours.size == 0.5
+
+
 def test_pareto_has_one_color_per_bar():
     sty.set_style({})
     fig = pl.pareto_chart(_ccd_fit())

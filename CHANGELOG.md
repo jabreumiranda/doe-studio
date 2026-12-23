@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The acceptance map colorbar shows both classes: red is “Does not meet criteria” and green is “Meets criteria”.
 - The documentation suggests Python 3.14. Python 3.12 and 3.13 remain able to install the pinned packages.
 - The process example sets the Design tab to the loaded Box-Behnken matrix, and it starts Optimization with Yield maximized and Impurity minimized.
 - Optimization no longer reports a changed search domain after an unchanged search that includes a categorical factor.
