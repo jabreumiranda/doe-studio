@@ -38,7 +38,7 @@ Robustness Analysis is optional. It evaluates user-defined acceptance criteria a
 
 ## Installation requirements
 
-Python 3.12 or newer is required. Python 3.11 cannot install the pinned NumPy, pandas, and SciPy builds. The first run needs a network connection to install those packages. Later runs stay on the computer.
+Python 3.14 is suggested. Python 3.12 and 3.13 also run the pinned packages. Python 3.11 cannot install the pinned NumPy, pandas, and SciPy builds. The first run needs a network connection to install those packages. Later runs stay on the computer.
 
 ## Windows and macOS
 

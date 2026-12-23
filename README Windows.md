@@ -9,7 +9,7 @@ It runs on your computer and opens in your web browser (Edge, Chrome, Firefox). 
 ### 1. What you need
 
 - **Windows 10 or 11**.
-- **Python 3.12, 3.13 or 3.14** (tested with 3.14). Python 3.11 does not work: the pinned library versions do not exist for it. You only install it once.
+- **Python 3.14 is suggested.** Python 3.12 and 3.13 also run the pinned packages. Python 3.11 does not work: the pinned library versions do not exist for it. You only install it once.
 - **Internet on the first run only**, to download the libraries (about 300 MB).
 
 **Install Python (if you don't have it yet):**
@@ -206,7 +206,7 @@ tests/                         Automated tests (includes test_about, test_projec
 .\.venv\Scripts\python.exe tests\test_portability.py
 ```
 
-Tested versions: Python 3.14, Streamlit 1.66, pandas 3.0, NumPy 2.5, SciPy 1.18, Plotly 7.1 and openpyxl 3.1 (full list in `constraints.txt`). The same versions have ready-made packages for Python 3.12 and 3.13, on Windows and macOS.
+Tested versions: Python 3.14, Streamlit 1.66, pandas 3.0, NumPy 2.5, SciPy 1.18, Plotly 7.1 and openpyxl 3.1 (full list in `constraints.txt`). Python 3.14 is the suggested version. The same packages also install on Python 3.12 and 3.13, on Windows and macOS.
 
 **Clean install (to reproduce the results):** download or build the zip (section 9), unzip it into a new folder and run `Start_DoE.bat`. It creates `.venv`, installs exactly the versions in `requirements.txt` and `constraints.txt`, and checks the environment with `tools\check_env.py` before opening. To repeat this test automatically: `set DOE_SLOW=1` then `.\.venv\Scripts\python.exe tests\test_portability.py`.
 
@@ -223,7 +223,7 @@ What the package includes and leaves out:
 
 - **It includes** the program (`app.py`, `doe/`), launchers, `.doestudio` open/associate scripts, both READMEs, `docs/SCIENTIFIC_AUDIT.md`, requirements/constraints and the tests.
 - **It leaves out** the package builder (`Build_Package.bat` and `tools\build_package.py`).
-- **It leaves out** `.venv` (hundreds of MB; machine-specific). First run installs locally (Python 3.12+ and internet that first time).
+- **It leaves out** `.venv` (hundreds of MB; machine-specific). First run installs locally (Python 3.14 is suggested; 3.12 or 3.13 also work; internet is required that first time).
 - **It leaves out** experiment data: keep your `.doestudio` and/or Excel files.
 - The Mac launcher is packed with execute permission.
 - After unzipping on Windows, run **once** `Associate_Doestudio.bat` if you want double-click on `.doestudio`.

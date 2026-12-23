@@ -9,7 +9,7 @@ It runs on your Mac and opens in your web browser (Safari, Chrome, Firefox). Onc
 ### 1. What you need
 
 - **macOS 11 (Big Sur) or newer**, Intel or Apple Silicon (M1/M2/M3/M4).
-- **Python 3.12, 3.13 or 3.14** (tested with 3.14). Python 3.11 does not work: the pinned library versions do not exist for it. You only install it once.
+- **Python 3.14 is suggested.** Python 3.12 and 3.13 also run the pinned packages. Python 3.11 does not work: the pinned library versions do not exist for it. You only install it once.
 - **Internet on the first run only**, to download the libraries (about 300 MB).
 
 **Install Python (if you don't have it yet).** The Python that ships with macOS (3.9) is too old. Install a newer one:
@@ -17,7 +17,7 @@ It runs on your Mac and opens in your web browser (Safari, Chrome, Firefox). Onc
 1. Go to [python.org/downloads/macos](https://www.python.org/downloads/macos/) and download the **macOS 64-bit universal2 installer** of the latest version.
 2. Open the `.pkg` file and follow the installer (Continue → Agree → Install).
 
-To check, open **Terminal** (Spotlight `⌘ + Space` → type "Terminal") and type `python3 --version`. You should see `Python 3.12` or newer.
+To check, open **Terminal** (Spotlight `⌘ + Space` → type "Terminal") and type `python3 --version`. You should see `Python 3.14`. Version 3.12 or 3.13 also works.
 
 ### 2. Opening the program
 
@@ -219,7 +219,7 @@ tests/                         Automated tests (includes test_about, test_projec
 .venv-mac/bin/python tests/test_portability.py
 ```
 
-Tested versions: Python 3.14, Streamlit 1.66, pandas 3.0, NumPy 2.5, SciPy 1.18, Plotly 7.1 and openpyxl 3.1 (full list in `constraints.txt`). The same versions have ready-made packages for Python 3.12, 3.13 and 3.14 on macOS (Intel and Apple Silicon).
+Tested versions: Python 3.14, Streamlit 1.66, pandas 3.0, NumPy 2.5, SciPy 1.18, Plotly 7.1 and openpyxl 3.1 (full list in `constraints.txt`). Python 3.14 is the suggested version. The same packages also install on Python 3.12 and 3.13 on macOS (Intel and Apple Silicon).
 
 **Clean install (to reproduce the results):** unzip the package (section 9) into a new folder and open `Start_DoE.command`. It creates `.venv-mac`, installs exactly the versions in `requirements.txt` and `constraints.txt`, and checks the environment with `tools/check_env.py` before opening.
 
@@ -242,7 +242,7 @@ What the package includes and leaves out:
 
 - **It includes** the program, launchers, `.doestudio` scripts, both READMEs, `docs/SCIENTIFIC_AUDIT.md`, requirements/constraints and the tests.
 - **It leaves out** the package builder (`tools/build_package.py` and `Build_Package.bat`).
-- **It leaves out** `.venv-mac` (machine-specific). First run installs locally (Python 3.12+ and internet).
+- **It leaves out** `.venv-mac` (machine-specific). First run installs locally (Python 3.14 is suggested; 3.12 or 3.13 also work; internet is required that first time).
 - **It leaves out** experiment data: keep your `.doestudio` and/or Excel files.
 - The Mac launcher is packed with execute permission. After unzipping, run `./Associate_Doestudio.command` if you want double-click on `.doestudio`.
 
