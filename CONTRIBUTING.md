@@ -7,7 +7,7 @@ Changes should keep the conventional Design of Experiments workflow working, and
 From the repository root, with the development environment installed:
 
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt -c constraints.txt
 .venv/bin/python tests/run_all.py
 ```

@@ -57,6 +57,8 @@ def main() -> int:
         if r.returncode != 0:
             bad_suites.append(suite)
             if not counts["FAIL"]:
+                # An aborted suite used to leave TOTAL at FAIL 0 even though the exit code was 1.
+                total["FAIL"] += 1
                 print("  INTERROMPIDA / INTERRUPTED - os testes seguintes não rodaram / later tests did not run:")
                 print("  " + "\n  ".join(r.stderr.strip().splitlines()[-8:]))
     print("\nTOTAL " + ", ".join(f"{k} {v}" for k, v in total.items()))

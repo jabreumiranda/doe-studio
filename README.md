@@ -56,18 +56,21 @@ Details: `README MacOS.md`.
 From an existing environment:
 
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt -c constraints.txt
 .venv/bin/streamlit run app.py
 ```
 
+On Windows the same steps use `python` when that is the installed command. The launchers remain the supported start on Windows and macOS.
+
 ## Quick start
 
 1. Start the application with the launcher for your system.
-2. In the sidebar, open **Examples** and choose **Example: process (Box-Behnken + catalyst)**. The built-in examples are synthetic.
-3. Walk through **2. Data**, **3. Analysis**, and **4. Optimization**.
-4. Use **5. Robustness & Design Space** only when you want that optional module.
-5. Save a `.doestudio` project, or export the design and reports to Excel.
+2. If a previous session left an unsaved draft, the opening page asks to **Recover work** or **Discard draft** before the tabs appear. Discard the draft to start from the empty project.
+3. In the sidebar, open **Examples** and choose **Example: process (Box-Behnken + catalyst)**. The built-in examples are synthetic. After this example loads, **1. Design** shows the same Box-Behnken matrix, and **4. Optimization** starts with Yield maximized and Impurity minimized.
+4. Walk through **2. Data**, **3. Analysis**, and **4. Optimization**.
+5. Use **5. Robustness & Design Space** only when you want that optional module.
+6. Save a `.doestudio` project, or export the design and reports to Excel.
 
 ## Synthetic example
 

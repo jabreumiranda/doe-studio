@@ -59,6 +59,8 @@ _EN: dict[str, str] = {
     "Processo": "Process", "Corridas": "Runs", "Nota": "Note", "Confundimento": "Alias",
     # transforms
     "Nenhuma": "None", "raiz(y)": "sqrt(y)",
+    # robustness criteria table; the stored column key stays Ativo
+    "Ativo": "Active",
 }
 
 _PATTERNS = [

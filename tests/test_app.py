@@ -254,8 +254,44 @@ def test_about_tab_and_project_sidebar():
                for u in at.sidebar.get("file_uploader"))
 
 
+def test_process_example_matches_design_goals_and_domain():
+    at = _run(AppTest.from_file(APP, default_timeout=180))
+    _example_button(at, 0)
+    _run(at)
+    assert _box(at, "Design").value == "bbd"
+    assert any("Box-Behnken" in (m.value or "") and "30" in (m.value or "") for m in at.info)
+    assert len(at.session_state["data"]) == 30
+    resp = _box(at, "Response")
+    for r in resp.options:
+        resp.set_value(r)
+        _run(at)
+    goals = at.session_state["_opt_goals_df"]
+    by_name = {str(row["Resposta"]): str(row["Objetivo"]) for _, row in goals.iterrows()}
+    assert by_name["Yield"] == "Maximizar"
+    assert by_name["Impurity"] == "Minimizar"
+    next(b for b in at.button if b.label == "Optimize").click()
+    _run(at)
+    assert any("Solutions" in s.value for s in at.subheader)
+    captions = " ".join(c.value or "" for c in at.caption)
+    assert "matches the coded domain" in captions
+    assert "differ from this solution" not in captions
+    goals = at.session_state["opt_result"][2]
+    assert goals["Impurity"].kind == "min"
+
+
+def test_robustness_active_column_is_english():
+    from doe.i18n import tr
+    assert tr("Ativo") == "Active"
+
+
 if __name__ == "__main__":
+    failed = 0
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
-            fn()
-            print("ok", name)
+            try:
+                fn()
+                print("ok", name)
+            except Exception as exc:  # noqa: BLE001
+                failed += 1
+                print(f"FAIL {name}: {type(exc).__name__}: {exc}")
+    raise SystemExit(1 if failed else 0)

@@ -918,6 +918,7 @@ def set_data(df, factors, responses, info=None, block_col=None) -> None:
     ss.robust_confirm = None
     ss.analysis_settings = {}
     ss.aug_preview = None
+    ss.example_goals = None
     # Opt/config editors are derived from the matrix — drop stale buffers.
     for k in list(ss.keys()):
         if str(k).startswith(("_opt_", "_ranges_", "_robust_")):
@@ -970,6 +971,7 @@ def open_project_bytes(data: bytes, *, path: str | None = None, name: str | None
     # Drop the previous project's ephemeral widgets first; apply_state then restores
     # saved planning / analysis / optimization keys from the file.
     _clear_ephemeral_editors()
+    ss.example_goals = None
     notices = proj.apply_state(ss, project, mark_clean=True)
     ss.project_path = path
     # Opening a real project replaces any previous autosave draft.
@@ -1028,6 +1030,15 @@ def localize_types(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # ----- examples ----- #
+def apply_example_ui() -> None:
+    """Apply Design-tab widget values queued by an example. Must run before those widgets exist."""
+    values = ss.pop("_example_ui", None)
+    if not values:
+        return
+    for key, value in values.items():
+        ss[key] = value
+
+
 def example_process() -> None:
     temp, time_, conc, cat = ("Temperature"), ("Time"), ("Concentration"), \
         ("Catalyst")
@@ -1045,7 +1056,18 @@ def example_process() -> None:
                       + rng.normal(0, 0.2, len(df)), 2)
     ss.factors_df = ds.factors_to_frame(factors)
     ss.factors_version += 1
+    ss._example_ui = {
+        "exp_type": "Processo",
+        "process_design_kind": "bbd",
+        "cp_bbd": 3,
+        "reps_bbd": 1,
+        "plan_responses_input": f"{y1}, {y2}",
+        "plan_randomize": True,
+        "plan_seed": 7,
+    }
     set_data(localize_types(df), factors, [y1, y2], info)
+    # Impurity is a response to reduce. The generic default, Maximize, would search the wrong direction.
+    ss.example_goals = {y1: "Maximizar", y2: "Minimizar"}
 
 
 def example_mixture() -> None:
@@ -1060,6 +1082,19 @@ def example_mixture() -> None:
     df = ds.assemble_frame(Z, [mx.point_type(z) for z in Z], factors, [resp], None, True, 3)
     df[resp] = np.array(y)[df["Ordem Padrão"].to_numpy() - 1]
     info = ds.DesignInfo("mix_lattice", ("Simplex-lattice {3, 2} with replicates (Cornell)"), len(df))
+    ss.mix_df = pd.DataFrame({"Nome": names, "Mínimo": [0.0, 0.0, 0.0], "Máximo": [100.0, 100.0, 100.0]})
+    ss.mixproc_df = ss.mixproc_df.iloc[0:0].copy()
+    ss.factors_version += 1
+    ss._example_ui = {
+        "exp_type": "Mistura",
+        "mix_total": 100.0,
+        "mix_unit": "%",
+        "mixture_design_kind": "lattice",
+        "mix_lattice_degree": 2,
+        "plan_responses_input": resp,
+        "plan_randomize": True,
+        "plan_seed": 3,
+    }
     set_data(localize_types(df), factors, [resp], info)
 
 
@@ -1075,6 +1110,24 @@ def example_combined() -> None:
     rng = np.random.default_rng(11)
     df[resp] = np.round(60 * a + 75 * b + 50 * c + 40 * a * b - 20 * a * c + 15 * b * c
                         + t * (4 * a + 9 * b - 2 * c) + 12 * a * b * t + rng.normal(0, 0.8, len(df)), 2)
+    ss.mix_df = pd.DataFrame({"Nome": names, "Mínimo": [40.0, 10.0, 0.0], "Máximo": [90.0, 60.0, 50.0]})
+    ss.mixproc_df = pd.DataFrame({
+        "Nome": [("Cure temperature")], "Unidade": ["°C"], "Tipo": ["Numérico"],
+        "Mínimo (-1)": [80.0], "Máximo (+1)": [120.0], "Níveis (categóricos)": [""],
+    })
+    ss.factors_version += 1
+    ss._example_ui = {
+        "exp_type": "Mistura",
+        "mix_total": 100.0,
+        "mix_unit": "%",
+        "mixture_design_kind": "centroid",
+        "mix_augment": True,
+        "mix_proc_lv": 2,
+        "mix_reps": 1,
+        "plan_responses_input": resp,
+        "plan_randomize": True,
+        "plan_seed": 5,
+    }
     set_data(localize_types(df), factors, [resp], info)
 
 
@@ -1245,6 +1298,7 @@ init_state()
 # Apply queued / CLI projects before any widget with a session_state key is created
 # (otherwise Streamlit raises StreamlitWidgetAlreadyInstantiatedError, e.g. on `lang`).
 consume_pending_open()
+apply_example_ui()
 if not ss.cli_project_loaded:
     ss.cli_project_loaded = True
     cli = _cli_project_arg()
@@ -1267,8 +1321,8 @@ def _render_recovery_gate() -> bool:
     pname = info.get("project_name") or ("(unnamed)")
     st.warning((f"Automatic draft found: **{pname}** (~{age_min} min ago). "
         "The previous session dropped or the app was closed without saving."))
-    c1, c2 = st.columns(2)
-    if c1.button(("Recover work"), type="primary", width="stretch",
+    # Stack the actions. A two-column row puts Discard under the mobile sidebar.
+    if st.button(("Recover work"), type="primary", width="stretch",
                  key="recovery_yes"):
         try:
             raw = Path(info["path"]).read_bytes()
@@ -1284,7 +1338,7 @@ def _render_recovery_gate() -> bool:
             ss["_recovery_last_write"] = None
             maybe_autosave_recovery()
         st.rerun()
-    if c2.button(("Discard draft"), width="stretch", key="recovery_no"):
+    if st.button(("Discard draft"), width="stretch", key="recovery_no"):
         clear_recovery_snapshot()
         ss.recovery_prompt_done = True
         st.rerun()
@@ -2635,9 +2689,11 @@ def render_optimization() -> None:
     _goal_label = {v: k for k, v in opt.GOALS.items()}
 
     def _default_goals_frame() -> pd.DataFrame:
+        presets = ss.get("example_goals") or {}
         return pd.DataFrame({
             "Resposta": list(fits),
-            "Objetivo": ["Maximizar"] * len(fits),
+            "Objetivo": [presets.get(name, "Maximizar") if presets.get(name, "Maximizar") in opt.GOALS
+                         else "Maximizar" for name in fits],
             "Limite inferior": [float(np.min(f.y)) for f in fits.values()],
             "Limite superior": [float(np.max(f.y)) for f in fits.values()],
             "Alvo": [float(np.mean(f.y)) for f in fits.values()],
@@ -2681,8 +2737,9 @@ def render_optimization() -> None:
                     "Importância": int(g.importance),
                 })
             else:
+                preset = (ss.get("example_goals") or {}).get(name, "Maximizar")
                 rows.append({
-                    "Resposta": name, "Objetivo": "Maximizar",
+                    "Resposta": name, "Objetivo": preset if preset in opt.GOALS else "Maximizar",
                     "Limite inferior": float(np.min(f.y)), "Limite superior": float(np.max(f.y)),
                     "Alvo": float(np.mean(f.y)), "Peso": 1.0, "Importância": 3,
                 })
@@ -2841,7 +2898,14 @@ def render_optimization() -> None:
     cur_lo, cur_hi = opt.experimental_search_bounds(lo_c, hi_c, use_full_region=bool(use_full))
     last_lo = np.asarray(lower, float)
     last_hi = np.asarray(upper, float)
-    domain_same_as_checkbox = np.allclose(last_lo, cur_lo) and np.allclose(last_hi, cur_hi)
+    # Categorical factors are searched by allowed level, not by this numeric box.
+    # Their stored lower/upper stay 0, while the coded range is the level index (0..1 for two levels).
+    box_idx = list(numeric) + list(mix)
+    if box_idx:
+        domain_same_as_checkbox = (np.allclose(last_lo[box_idx], cur_lo[box_idx])
+                                   and np.allclose(last_hi[box_idx], cur_hi[box_idx]))
+    else:
+        domain_same_as_checkbox = True
     st.caption((f"Last search: use_full_region={bool((ss.get('opt_settings') or {}).get('use_full_region'))}; "
         f"D = {float(res['Desejabilidade'].iloc[0]):.6g}. "
         + ("The current checkbox matches the coded domain of this solution."
@@ -3192,7 +3256,7 @@ def _robust_criteria_editor(fits: dict) -> list[rob.AcceptanceCriterion]:
             "Limite superior": st.column_config.NumberColumn(format="%.6g"),
             "Alvo": st.column_config.NumberColumn(format="%.6g"),
             "Importância": st.column_config.NumberColumn(min_value=0.1, max_value=10.0, step=0.1),
-            "Ativo": st.column_config.CheckboxColumn(),
+            "Ativo": st.column_config.CheckboxColumn(label=tr("Ativo")),
         }),
     )
     ss["_robust_crit_df"] = ed

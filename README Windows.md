@@ -57,7 +57,7 @@ python -m venv .venv
 - **Main tabs:** **1. Design → 2. Data → 3. Analysis → 4. Optimization → 5. Robustness & Design Space**, plus the **📖 Guide** and **ℹ️ About** tabs. The interface is English.
 - **"ℹ️ What does this mean?" buttons** sit next to every result and explain how to read it.
 
-> **Tip to get started:** click **"Example: process"** in the sidebar and walk through tabs 2, 3 and 4 to see everything working with the built-in synthetic example.
+> **Tip to get started:** click **"Example: process"** in the sidebar and walk through tabs 2, 3 and 4 to see everything working with the built-in synthetic example. If the opening page shows an automatic draft, choose **Recover work** or **Discard draft** first. **Discard draft** starts from the empty project.
 
 ### 4. Running an experiment, step by step
 

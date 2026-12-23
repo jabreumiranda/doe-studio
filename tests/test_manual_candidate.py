@@ -226,7 +226,14 @@ def test_gradient_coded_to_natural_from_factor_config():
 
 
 if __name__ == "__main__":
+    failed = 0
     for name, fn in sorted((n, v) for n, v in globals().items() if n.startswith("test_") and callable(v)):
-        fn()
-        print("ok", name)
-    print("all manual-candidate tests passed")
+        try:
+            fn()
+            print("ok", name)
+        except Exception as exc:  # noqa: BLE001
+            failed += 1
+            print(f"FAIL {name}: {type(exc).__name__}: {exc}")
+    if not failed:
+        print("all manual-candidate tests passed")
+    raise SystemExit(1 if failed else 0)

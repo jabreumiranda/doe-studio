@@ -271,7 +271,13 @@ def test_lenth_matches_hand_calculation():
 
 
 if __name__ == "__main__":
+    failed = 0
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
-            fn()
-            print("ok", name)
+            try:
+                fn()
+                print("ok", name)
+            except Exception as exc:  # noqa: BLE001
+                failed += 1
+                print(f"FAIL {name}: {type(exc).__name__}: {exc}")
+    raise SystemExit(1 if failed else 0)
